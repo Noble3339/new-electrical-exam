@@ -9,6 +9,7 @@ $flags = @("-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-I", $inc)
 
 $tests = @(
     @{ name = "test_bsp_err"; srcs = @("test_bsp_err.c", (Join-Path $inc "bsp_err.c")) }
+    @{ name = "test_bsp_log"; srcs = @("test_bsp_log.c", (Join-Path $inc "bsp_log.c")) }
 )
 
 $failed = 0

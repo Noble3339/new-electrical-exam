@@ -520,6 +520,11 @@
               <FilePath>../../../BSP/Interface/bsp_err.c</FilePath>
             </File>
             <File>
+              <FileName>bsp_log.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../../../BSP/Interface/bsp_log.c</FilePath>
+            </File>
+            <File>
               <FileName>bsp_tick_f1.c</FileName>
               <FileType>1</FileType>
               <FilePath>../../../BSP/Driver/stm32f1xx/bsp_tick_f1.c</FilePath>

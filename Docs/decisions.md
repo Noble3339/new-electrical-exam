@@ -79,8 +79,20 @@
 - 仓库整理：裁剪 CMSIS 未用模块（Lib / DSP / NN / RTOS / Core 等）并只保留 F103xB 设备头，减小体积；
   CubeMX 重新生成可能把它们带回来。
 
+## D-009 日志接口：L2 可替换 sink（2026-12-18，开发者选 L2）
+
+- `bsp_log.h`：级别枚举 `BSP_LOG_ERROR/WARN/INFO/DEBUG/NONE`；
+  `typedef bsp_err_e (*bsp_log_sink_t)(const char *data, uint16_t len);`
+  `bsp_log_init(sink, level)`、`bsp_log_set_level(level)`、`bsp_log_write(level, tag, fmt, ...)`。
+- 输出格式：`[E|W|I|D][TAG] 内容\r\n`；显式 `tag` 参数；第一版无时间戳；128 字节静态缓冲，超长截断且保持 NUL 结尾。
+- 错误约定：NULL sink / 非法级别 / 空 tag / 空 fmt → `BSP_ERR_PARAM`；未 init 就写 → `BSP_ERR_STATE`；
+  被过滤的消息返回 `BSP_OK`、不输出；sink 的错误原样返回；`NONE` 关闭全部输出。
+- 选择理由：日志不依赖具体传输；主机测试用捕获 sink，板上用 UART sink；将来可换 SWO/DMA。
+- 验证：`Tests\host\test_bsp_log.c`，gcc `-Wall -Wextra -Werror -pedantic` 全通过（0 error / 0 warning）。
+- C8T6 bring-up 已改用日志：`log_sink_uart`（Applications/main.c）调用 `bsp_uart_send`；
+  Keil 编译 0 Error / 0 Warning（Code 约 12.7KB）。
+
 ## 待定（按顺序）
 
-- `bsp_log` 的接口与日志格式（由开发者定）。
 - 目录名、文件前缀、命名规范。
 - 测试计划与各阶段验收。

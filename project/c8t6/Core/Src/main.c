@@ -24,6 +24,7 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "bsp_log.h"
 #include "bsp_tick.h"
 #include "bsp_uart.h"
 /* USER CODE END Includes */
@@ -57,7 +58,10 @@ void SystemClock_Config(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-
+static bsp_err_e log_sink_uart(const char *data, uint16_t len)
+{
+    return bsp_uart_send(BSP_UART_1, (const uint8_t *)data, len, 100u);
+}
 /* USER CODE END 0 */
 
 /**
@@ -97,8 +101,9 @@ int main(void)
 
     if (bsp_uart_init(BSP_UART_1, &uart_cfg) != BSP_OK) { Error_Handler(); }
     if (bsp_tick_init() != BSP_OK) { Error_Handler(); }
+    if (bsp_log_init(log_sink_uart, BSP_LOG_INFO) != BSP_OK) { Error_Handler(); }
 
-    (void)bsp_uart_send(BSP_UART_1, (const uint8_t *)"boot v2\r\n", 9u, 100u);
+    (void)bsp_log_write(BSP_LOG_INFO, "BOOT", "boot v2");
   }
   /* USER CODE END 2 */
 
@@ -115,7 +120,7 @@ int main(void)
 
       if ((now_ms - last_ms) >= 1000u) {
         last_ms = now_ms;
-        (void)bsp_uart_send(BSP_UART_1, (const uint8_t *)"tick\r\n", 6u, 100u);
+        (void)bsp_log_write(BSP_LOG_INFO, "TICK", "tick");
       }
     }
   }

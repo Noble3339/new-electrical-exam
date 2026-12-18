@@ -21,8 +21,9 @@
 ## 当前进度（2026-12-18）
 
 - C8T6 CubeMX 工程：`project/c8t6`（HSE 8MHz → 72MHz；USART1 PA9/PA10 115200；TIM4 1ms + NVIC）
-- `bsp_err` 已用 PC 单测；`bsp_tick` / `bsp_uart` 的 F1 驱动已接入工程，Keil 编译 **0 Error / 0 Warning**
-- bring-up 代码：`main.c` USER CODE 2 发送 `boot v2`，主循环约每 1 秒发送 `tick`（待上板验证）
+- `bsp_err`、`bsp_log` 已用 PC 单测；`bsp_tick` / `bsp_uart` / `bsp_log` 的 F1 接入工程，Keil 编译 **0 Error / 0 Warning**
+- bring-up 代码：`main.c` USER CODE 用 `bsp_log_write` 输出 `[I][BOOT] boot v2`，主循环约每 1 秒输出 `[I][TICK] tick`
+- 已实测：`tick` 每秒一行；RST 后可见 `boot v2`。日志 sink 版本待重烧确认
 
 ## 六层架构（2026-12-18 定）
 
