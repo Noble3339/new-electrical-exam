@@ -24,7 +24,8 @@
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
-
+#include "bsp_tick.h"
+#include "bsp_uart.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -91,7 +92,14 @@ int main(void)
   MX_USART1_UART_Init();
   MX_TIM4_Init();
   /* USER CODE BEGIN 2 */
+  {
+    const bsp_uart_cfg_t uart_cfg = { 115200u };
 
+    if (bsp_uart_init(BSP_UART_1, &uart_cfg) != BSP_OK) { Error_Handler(); }
+    if (bsp_tick_init() != BSP_OK) { Error_Handler(); }
+
+    (void)bsp_uart_send(BSP_UART_1, (const uint8_t *)"boot v2\r\n", 9u, 100u);
+  }
   /* USER CODE END 2 */
 
   /* Infinite loop */
@@ -101,6 +109,15 @@ int main(void)
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
+    {
+      static uint32_t last_ms;
+      uint32_t now_ms = bsp_tick_ms();
+
+      if ((now_ms - last_ms) >= 1000u) {
+        last_ms = now_ms;
+        (void)bsp_uart_send(BSP_UART_1, (const uint8_t *)"tick\r\n", 6u, 100u);
+      }
+    }
   }
   /* USER CODE END 3 */
 }

@@ -68,9 +68,19 @@
   `bsp_uart_deinit(bsp_uart_port_e)`
 - 运行时仍须做参数范围检查（C 的 enum 不拦越界值）。
 
+## D-008 C8T6 最小工程（2026-12-18）
+
+- CubeMX 工程：`project/c8t6`；MCU STM32F103C8Tx；HSE 8MHz → PLL×9 → 72MHz；
+  APB1 36MHz、APB2 72MHz；SWD；USART1 PA9/PA10 115200；TIM4 PSC=71 / ARR=999、TIM4 NVIC 使能。
+- `bsp_tick_f1.c`：`bsp_tick_init` 启动 TIM4 中断；`HAL_TIM_PeriodElapsedCallback` 只服务 TIM4，累加 `s_tick_ms`。
+- `bsp_uart_f1.c`：`BSP_UART_1` → `huart1`，阻塞发送 + 超时；参数/状态检查按接口约定。
+- Bring-up：`main.c` USER CODE 2 调 `bsp_uart_init` / `bsp_tick_init` 并发送 `boot v2`；主循环约每 1 秒发送 `tick`。
+- 编译：Keil ARMCLANG V6.24 → **0 Error(s), 0 Warning(s)**。
+- 仓库整理：裁剪 CMSIS 未用模块（Lib / DSP / NN / RTOS / Core 等）并只保留 F103xB 设备头，减小体积；
+  CubeMX 重新生成可能把它们带回来。
+
 ## 待定（按顺序）
 
 - `bsp_log` 的接口与日志格式（由开发者定）。
 - 目录名、文件前缀、命名规范。
-- C8T6 新工程（CubeMX）与 Driver 实现。
 - 测试计划与各阶段验收。
