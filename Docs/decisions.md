@@ -37,8 +37,20 @@
 - 旧框架只作参考（思路与坑），不整段搬进新仓库。
 - 提交四件套：Git 仓库（完整 commit）+ 开发文档 + 演示视频 + AI Session 记录。
 
+## D-004 错误返回风格（2026-12-18，开发者选 A1）
+
+- 所有 API 统一返回枚举 `bsp_err_e`（`BSP_OK = 0`，错误为负）。
+- 初版错误码：`PARAM / STATE / TIMEOUT / BUSY / IO`。
+- 提供 `const char *bsp_err_str(bsp_err_e err)`，永不返回 NULL；未知值返回 `"UNKNOWN"`。
+- 验证：`Tests\host\test_bsp_err.c`，PC gcc 编译并运行，全通过。
+
+## D-005 UART 第一版范围（2026-12-18，开发者选 B1）
+
+- 第一版只做 **阻塞发送 + 超时**（`init` / `send` / `deinit`）。
+- 中断 / DMA 之后再加，只追加 `_it` / `_dma` 函数，**不改已有接口签名**。
+
 ## 待定（按顺序）
 
-- 接口：`bsp_err` / `bsp_tick` / `bsp_log` / `bsp_uart` 的 API（由开发者定）。
+- `bsp_tick` / `bsp_log` / `bsp_uart` 的具体签名（由开发者定）。
 - 目录名、文件前缀、命名规范。
-- 测试计划与各阶段验收。 
+- 测试计划与各阶段验收。

@@ -30,6 +30,12 @@ Applications  →  Modules  →  BSP-Interface  →  BSP-Driver  →  Port  → 
 
 - [Docs/decisions.md](Docs/decisions.md)：架构与推进决策记录（ADR）
 
+## 验证
+
+- PC 端单测：在 `Tests\host` 下运行
+  `powershell -ExecutionPolicy Bypass -File .\build.ps1`
+  （编译选项 `-std=c99 -Wall -Wextra -Werror -pedantic`）
+
 ## 参考
 
 - 旧框架 `..\rm-framework-2027`：**只作参考（思路与坑），不作为提交版，不整段搬代码。**
