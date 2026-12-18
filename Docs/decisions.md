@@ -49,8 +49,28 @@
 - 第一版只做 **阻塞发送 + 超时**（`init` / `send` / `deinit`）。
 - 中断 / DMA 之后再加，只追加 `_it` / `_dma` 函数，**不改已有接口签名**。
 
+## D-006 时基接口（2026-12-18，开发者同意）
+
+- `bsp_tick.h` 只暴露两个函数：
+  `bsp_err_e bsp_tick_init(void);`、`uint32_t bsp_tick_ms(void);`
+- 不暴露 `bsp_tick_inc()`（定时器中断内部实现细节）；暂不做微秒接口和 `bsp_tick_is_due()`。
+- 时间比较用 `(now - start) >= ms`，`uint32_t` 自然回绕（约 49.7 天）。
+- 实现放 BSP/Driver（C8T6 与 C 板各一套），接口不变。
+
+## D-007 UART 接口（2026-12-18，开发者选 U1 + 枚举端口）
+
+- 第一版：阻塞发送 + 超时（B1）。
+- 端口参数类型：`bsp_uart_port_e` 枚举（`BSP_UART_1 = 0`，`BSP_UART_MAX`）。
+- 配置结构体 `bsp_uart_cfg_t`（当前只有 `baudrate`），后续可加字段不改签名。
+- 函数：
+  `bsp_uart_init(bsp_uart_port_e, const bsp_uart_cfg_t *)`
+  `bsp_uart_send(bsp_uart_port_e, const uint8_t *, uint16_t, uint32_t)`
+  `bsp_uart_deinit(bsp_uart_port_e)`
+- 运行时仍须做参数范围检查（C 的 enum 不拦越界值）。
+
 ## 待定（按顺序）
 
-- `bsp_tick` / `bsp_log` / `bsp_uart` 的具体签名（由开发者定）。
+- `bsp_log` 的接口与日志格式（由开发者定）。
 - 目录名、文件前缀、命名规范。
+- C8T6 新工程（CubeMX）与 Driver 实现。
 - 测试计划与各阶段验收。
