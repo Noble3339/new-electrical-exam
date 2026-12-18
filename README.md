@@ -24,6 +24,10 @@
 - `bsp_err`、`bsp_log` 已用 PC 单测；`bsp_tick` / `bsp_uart` / `bsp_log` 的 F1 接入工程，Keil 编译 **0 Error / 0 Warning**
 - bring-up 代码：`main.c` USER CODE 用 `bsp_log_write` 输出 `[I][BOOT] boot v2`，主循环约每 1 秒输出 `[I][TICK] tick`
 - 已实测（COM17，115200 8N1）：RST 后输出 `[I][BOOT] boot v2`，之后每秒一行 `[I][TICK] tick`
+- 大疆 C 板最小移植工程：`project/cboard`（STM32F407IGH6；HSE 8 MHz → 168 MHz；USART6 壳丝印 UART1
+  3-pin PG14/PG9，115200；TIM6 1 ms，PSC=83/ARR=999）
+- F4 驱动：`bsp_tick_f4.c` / `bsp_uart_f4.c`，接口不变（`BSP_UART_1` → `huart6`）；
+  bring-up 预期输出 `[I][BOOT] boot v2 cboard` + 每秒 `[I][TICK] tick`；Keil **0 Error / 0 Warning**（待上板验证）
 
 ## 六层架构（2026-12-18 定）
 

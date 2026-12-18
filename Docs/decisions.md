@@ -92,6 +92,27 @@
 - C8T6 bring-up 已改用日志：`log_sink_uart`（Applications/main.c）调用 `bsp_uart_send`；
   Keil 编译 0 Error / 0 Warning（Code 约 12.7KB）。
 
+## D-010 大疆 C 板最小移植（2026-12-18，开发者定）
+
+- 工程：`project/cboard`，CubeMX 无头生成；MCU **STM32F407IGH6**，F4 固件包 V1.28.3，
+  工具链 MDK-ARM V5.32（Keil ARMCLANG V6.24），C99。
+- 时钟：HSE 8 MHz → PLLM=8 / PLLN=336 / PLLP=2 → SYSCLK 168 MHz；AHB /1 = 168 MHz，
+  APB1 /4 = 42 MHz，APB2 /2 = 84 MHz；Flash latency 5。
+  - 注意：APB1 分频 ≠ 1 时，APB1 定时器时钟 = 2 × PCLK1 = 84 MHz；APB2 定时器时钟 = 168 MHz。
+- UART：**USART6**（壳丝印 **UART1**，3-pin：GND/TXD/RXD；PG14=TX、PG9=RX），115200 8N1；
+  `BSP_UART_1` → `huart6`。接口不变（D-005 / D-007）；换板只改 Driver / Port 映射。
+- 定时器：**TIM6** 1 ms；PSC=83、ARR=999（84 MHz / (83+1) / (999+1) = 1 kHz）；TIM6_DAC_IRQn 使能。
+  接口不变（D-006）；`HAL_TIM_PeriodElapsedCallback` 只累加 TIM6 的 `s_tick_ms`。
+- 驱动：`BSP/Driver/stm32f4xx/bsp_tick_f4.c`、`BSP/Driver/stm32f4xx/bsp_uart_f4.c`；
+  Keil 工程加入 `Framework/BSP` 组与 `BSP/Interface`、`BSP/Driver/stm32f4xx` 两个 include 路径。
+- bring-up：`main.c` 调 `bsp_uart_init` / `bsp_tick_init` / `bsp_log_init`，输出 `[I][BOOT] boot v2 cboard`；
+  主循环每约 1 s 输出 `[I][TICK] tick`。
+- 编译：Keil ARMCLANG V6.24 → **0 Error(s), 0 Warning(s)**
+  （Code=12950，RO-data=1002，RW-data=16，ZI-data=1928）。
+- Drivers 已按 C8T6 的方式裁剪（只留 F4 HAL + CMSIS/Include + F407 设备头）；CubeMX 重新生成后会带回来，需再检查。
+- 上板验收（待开发者）：C 板 24 V 供电；USB-TTL 3.3 V；接壳丝印 UART1（3-pin，GND/TXD/RXD）；
+  板 TX→适配器 RX、板 RX→适配器 TX、GND 共地；115200 8N1；上电后应见 `boot v2 cboard`，之后每秒一行 `tick`。
+
 ## 待定（按顺序）
 
 - 目录名、文件前缀、命名规范。
