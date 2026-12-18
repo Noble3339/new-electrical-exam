@@ -1,0 +1,53 @@
+# ---- Keil MDK / MDK-ARM ----
+*.uvguix.*
+*.uvoptx
+*.bak
+*.dep
+*.iex
+*.lst
+*.crf
+*.o
+*.d
+*.axf
+*.hex
+*.bin
+*.map
+*.lnp
+*.sct
+*.htm
+*.scvd
+*.tra
+JLinkLog.txt
+JLinkSettings.ini
+Objects/
+Listings/
+DebugConfig/
+RTE/
+EventRecorderStub.scvd
+
+# ---- STM32CubeMX ----
+*.ioc.bak
+
+# ---- 编译产物 ----
+*.exe
+*.dll
+
+# ---- 构建 / 打包 ----
+build/
+dist/
+*.zip
+*.7z
+*.rar
+
+# ---- 编辑器 / 系统 ----
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+desktop.ini
+.DS_Store
+
+# ---- 本地临时 ----
+_scratch/
+*.tmp
+*.log
