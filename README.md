@@ -32,6 +32,8 @@
   当前为 UART1 标准配置，串口已确认正常（D-014）
 - **2026-12-19 修正**：C 板 HSE 是 **12 MHz**（PLLM=12），不是 8 MHz；旧配置实际 252 MHz、UART 1.5 倍乱码（D-013）
 - C 板 C2/C3 口述验收通过（2026-12-19）：时钟链、APB1/TIM6、PSC/ARR、`BSP_UART_1→huart6`、F1/F4 驱动差异
+- **2026-12-19 方向调整**：按学长建议，FreeRTOS 暂缓；main 回到裸机版（`7c63067`）；
+  RTOS F1/F2 实验保留在分支 `experiment/freertos-f1-f2`。先完成裸机框架（CAN / I2C / UART 等）
 
 ## 六层架构（2026-12-18 定）
 
