@@ -35,6 +35,8 @@
 - **2026-12-19 FreeRTOS F1**：C8T6 接入 FreeRTOS V10.3.1（原生 API）；HAL tick→TIM3、FreeRTOS→SysTick、
   `bsp_tick`→TIM4；heartbeat 任务 1 s 日志 `[I][TASK] heartbeat`；Keil 0/0（Code=16348）；
   已上板验证：heartbeat 正常，`uwTick`/`s_tick_ms` 相差约 2 ms（D-016）
+- **2026-12-19 FreeRTOS F2**：3 任务骨架：heartbeat 1 s / worker 100 ms → 队列 / logger 收队列写日志；
+  `log_mutex` 保护 `bsp_log`；`g_wm_*` 栈高水位；Keil 0/0（Code=20132，ZI=8420）；待上板验证（D-017）
 
 ## 六层架构（2026-12-18 定）
 

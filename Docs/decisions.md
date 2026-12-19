@@ -183,6 +183,18 @@
 - `s_tick_ms` 是静态变量，Keil Watch 按名字会显示 cannot evaluate；用原始地址 `*(unsigned int*)0x200002D4` 读取。
 - F1 通过；下一步 F2（worker / logger / 队列 / 互斥量）。
 
+## D-017 C8T6 FreeRTOS F2 三任务骨架（2026-12-19）
+
+- F2 运行结构：
+  - `heartbeat`：1 s，栈 128 字，优先级 1；持 `log_mutex` 调 `bsp_log_write`，输出 `[I][TASK] heartbeat`。
+  - `worker`：100 ms，栈 128 字，优先级 2；把 `uint32_t` 计数送进长度 8 的 `worker_queue`。
+  - `logger`：阻塞在 `worker_queue`，栈 256 字，优先级 3；收到后持 `log_mutex` 输出 `[I][WORK] n=%lu`。
+  - `log_mutex`（`xSemaphoreCreateMutex`）保护 `bsp_log` 的静态缓冲，heartbeat/logger 不能同时写日志。
+  - 调试全局：`g_wm_heartbeat` / `g_wm_worker` / `g_wm_logger`，各任务用 `uxTaskGetStackHighWaterMark(NULL)` 更新（单位：字）。
+- 编译：Keil ARMCLANG V6.24 → **0 Error / 0 Warning**（Code=20132，RO=876，RW=20，ZI=8420）。
+- 待开发者上板：应看到每秒 `[I][TASK] heartbeat` + 每 100 ms `[I][WORK] n=0/1/2...`；Watch 三个 `g_wm_*` 应保持正数。
+  - 说明：F2 是骨架演示，logger（3）> worker（2）> heartbeat（1）；正式控制任务接入后，control 应高于 logger，logger 可能改成低优先级异步日志。
+
 ## 待定（按顺序）
 
 - 目录名、文件前缀、命名规范。
