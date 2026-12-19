@@ -28,8 +28,8 @@
   3-pin PG14/PG9，115200；TIM6 1 ms，PSC=83/ARR=999）
 - F4 驱动：`bsp_tick_f4.c` / `bsp_uart_f4.c`，接口不变（`BSP_UART_1` → `huart6`）；
   bring-up 预期输出 `[I][BOOT] boot v2 cboard` + 每秒 `[I][TICK] tick`；Keil **0 Error / 0 Warning**（待上板验证）
-- **临时串口配置（D-011）**：`USART6_TX` 暂移到 PC6（PWM 24-pin 座子 Pin-C5，TIM8_CH1），`USART6_RX` 仍在 PG9；
-  DAPLink 虚拟串口 RXD 接 C5、GND 接 A1；待 UART1 的 1.25 mm 线到位后改回 PG14
+- **2026-12-19 更新**：UART1 的 1.25 mm 线已接上，`USART6_TX` 已从 PC6 改回 **PG14**（D-012）；
+  当前为 UART1 标准配置，待上板确认 `[I][BOOT] boot v2 cboard` + 每秒 `[I][TICK] tick`
 
 ## 六层架构（2026-12-18 定）
 

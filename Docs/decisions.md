@@ -113,7 +113,7 @@
 - 上板验收（待开发者）：C 板 24 V 供电；USB-TTL 3.3 V；接壳丝印 UART1（3-pin，GND/TXD/RXD）；
   板 TX→适配器 RX、板 RX→适配器 TX、GND 共地；115200 8N1；上电后应见 `boot v2 cboard`，之后每秒一行 `tick`。
 
-## D-011 C 板串口临时方案：DAPLink 虚拟串口 + PC6（2026-12-18，bring-up 临时）
+## D-011 C 板串口临时方案：DAPLink 虚拟串口 + PC6（2026-12-18，bring-up 临时；2026-12-19 已结束，见 D-012）
 
 - 背景：C 板外壳丝印 UART1 的 3-pin 是 1.25 mm 座子，暂时无法接 USB-TTL / DAPLink 虚拟串口。
   **DAPLink 的虚拟串口是 USB↔UART 桥，不是 SWD**；仍需把 VCP 的 RXD/TXD/GND 接到 C 板 UART。
@@ -125,6 +125,15 @@
   B 行是 5V，不能接；115200 8N1。VCP 逻辑电平按 3.3V 用。
 - 编译：Keil ARMCLANG V6.24 → **0 Error(s), 0 Warning(s)**（Code=13026）。
 - 待 UART1 的 1.25 mm 线到位后把 TX 改回 PG14；PC6 同时是 TIM8_CH1，bring-up 期间不要使用该 PWM 通道。
+
+## D-012 恢复 UART1 标准引脚（2026-12-19，开发者）
+
+- UART1 的 1.25 mm 3-pin 线已接上 → 结束 D-011 的 PC6 临时方案。
+- `USART6_TX` 从 PC6 改回 **PG14**；`USART6_RX` 仍为 PG9；`BSP_UART_1` → `huart6` 不变。
+- 接线：外壳丝印 UART1（1=GND、2=TXD、3=RXD）接 DAPLink VCP / USB-TTL：
+  板 TXD↔适配器 RXD、板 RXD↔适配器 TXD、GND 共地；115200 8N1；3.3V；不接 VCC。
+- 编译：Keil ARMCLANG V6.24 → **0 Error(s), 0 Warning(s)**（Code=12950）。
+- 待开发者：重烧 + 按 RST，确认 `[I][BOOT] boot v2 cboard` + 每秒 `[I][TICK] tick`。
 
 ## 待定（按顺序）
 
