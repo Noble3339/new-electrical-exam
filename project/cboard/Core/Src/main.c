@@ -65,9 +65,9 @@ static bsp_err_e log_sink_uart(const char *data, uint16_t len)
     return bsp_uart_send(BSP_UART_1, (const uint8_t *)data, len, 100u);
 }
 
-/* 当前对照测试端口：CAN2（PB5/PB6，C 板 CAN2 4-pin 口） */
-#define CAN_TEST_PORT     BSP_CAN_2
-#define CAN_TEST_INSTANCE CAN2
+/* 当前测试端口：CAN1（PD0/PD1，C 板 CAN1 2-pin 口） */
+#define CAN_TEST_PORT     BSP_CAN_1
+#define CAN_TEST_INSTANCE CAN1
 
 /* ---- CAN 环回自检（验收用，验收后可删） ---- */
 volatile uint32_t g_can_stage;
@@ -191,7 +191,10 @@ int main(void)
 
     (void)bsp_log_write(BSP_LOG_INFO, "BOOT", "boot v2 cboard");
 
-    (void)bsp_log_write(BSP_LOG_INFO, "CAN", "test port CAN2 (PB5/PB6)");
+    (void)bsp_log_write(BSP_LOG_INFO, "CAN", "test port CAN1 (PD0/PD1)");
+    (void)bsp_log_write(BSP_LOG_INFO, "CAN", "rx idle CAN1_RX=%u CAN2_RX=%u",
+                        (unsigned)((GPIOD->IDR & GPIO_PIN_0) ? 1u : 0u),
+                        (unsigned)((GPIOB->IDR & GPIO_PIN_5) ? 1u : 0u));
     (void)bsp_can_register_rx_cb(CAN_TEST_PORT, can_on_rx);
     g_can_selftest = can_loopback_selftest();
     if (g_can_selftest == 0) {

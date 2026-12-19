@@ -289,6 +289,23 @@
   - CAN2 仍 LEC=5 → 公共问题（VCC_5V / 板级）；CAN2 也绕不过去。
 - 注意：CAN1/CAN2 共用 VCC_5V 与 CAN1 时钟；只靠 SWD 3.3V 时两个收发器都不工作。
 
+## D-024 切回 CAN1 + RX 空闲电平诊断（2026-12-19）
+
+- 开发者反馈 CAN2 仍不行、无变化；决定**测试端口切回 CAN1**（CAN2 驱动与 CubeMX 配置保留，以后可再对照）。
+- 主测试路径（loopback / Normal / GM6020 / tx0）已改回 `BSP_CAN_1`；日志：
+  `[I][CAN] test port CAN1 (PD0/PD1)`。
+- 新增 RX 空闲电平诊断（启动 CAN 之前、CAN 初始化后，总线空闲时读取）：
+  - 读 `GPIOD->IDR` bit0（PD0=CAN1_RX）与 `GPIOB->IDR` bit5（PB5=CAN2_RX）；
+  - 打印 `[I][CAN] rx idle CAN1_RX=x CAN2_RX=y`；
+  - 收发器供电正常、总线空闲时两者应为 **1（隐性命电平）**；若为 0，说明 RX 被拉低 /
+    收发器没工作 / 总线不空闲。拔掉电机线后读最能说明问题。
+- 代码状态：CAN1/CAN2 都在 bsp_can 中；主测试用 CAN1。
+- 编译：Keil ARMCLANG V6.24 全量重建 **0 Error / 0 Warning**
+  （Code=17242，RO=1198，RW=20，ZI=2068）。
+- 客观证据提醒：单板（无电机）tx0 仍为 `ESR=0x00100050`（LEC=5），这只能由板侧/收发器/
+  供电/RX 路径解释；若开发者确认硬件没问题，请给出 CAN2 口 **pin1(5V) 对 pin2(GND)** 的实测值，
+  并让 rx idle 诊断跑一次，用两个数把结论钉死。
+
 ## 待定（按顺序）
 
 - **FreeRTOS（暂缓）**：2026-12-19 学长建议先不用 RTOS，先完成裸机版；尝试的 F1/F2 保留在分支
