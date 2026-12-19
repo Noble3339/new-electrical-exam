@@ -71,10 +71,25 @@ bsp_err_e bsp_can_init(bsp_can_port_e port, const bsp_can_cfg_t *cfg)
 
     if (HAL_CAN_Init(h) != HAL_OK) { return BSP_ERR_IO; }
 
+    /*
+     * HAL_CAN_Init writes Init.Mode into BTR. Read it back so a failed
+     * loopback -> normal switch cannot be reported as "ready".
+     */
+    {
+        uint32_t mode_bits = h->Instance->BTR & (CAN_BTR_LBKM | CAN_BTR_SILM);
+
+        if (cfg->mode == BSP_CAN_MODE_LOOPBACK) {
+            if ((mode_bits & CAN_BTR_LBKM) == 0u) { return BSP_ERR_IO; }
+        } else {
+            if (mode_bits != 0u) { return BSP_ERR_IO; }
+        }
+    }
+
     fill_filter(&f, cfg);
     if (HAL_CAN_ConfigFilter(h, &f) != HAL_OK) { return BSP_ERR_IO; }
 
     if (HAL_CAN_Start(h) != HAL_OK) { return BSP_ERR_IO; }
+    if ((h->Instance->MCR & CAN_MCR_INRQ) != 0u) { return BSP_ERR_IO; }
 
     if (HAL_CAN_ActivateNotification(h, CAN_IT_RX_FIFO0_MSG_PENDING) != HAL_OK) {
         (void)HAL_CAN_Stop(h);

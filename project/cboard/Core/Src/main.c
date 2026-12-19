@@ -201,6 +201,9 @@ int main(void)
         (void)bsp_log_write(BSP_LOG_ERROR, "CAN", "normal init failed");
       } else {
         (void)bsp_log_write(BSP_LOG_INFO, "CAN", "normal ready 1Mbps");
+        (void)bsp_log_write(BSP_LOG_INFO, "CAN", "check BTR=0x%08lX MCR=0x%08lX",
+                            (unsigned long)CAN1->BTR,
+                            (unsigned long)CAN1->MCR);
         (void)bsp_log_write(BSP_LOG_INFO, "GM6020", "waiting feedback 0x204+ID");
       }
     }

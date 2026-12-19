@@ -206,6 +206,22 @@
 - 待开发者：烧录 + 电机 24 V 上电（ID=1、终端电阻约 60Ω）→ 串口应每 200 ms 出现反馈日志；
   若无：查 24V、CAN1（红 CANH 黑 CANL）、ID 拨码、终端电阻、是否接在 CAN1 而非 CAN2。
 
+## D-020 CAN 接收自检（2026-12-19，开发者要求自检代码）
+
+- 背景：环回通过、GM6020 绿灯 1/s（ID=1）、但 Normal 模式零帧；排查代码路径。
+- 自检结论：loopback 与 Normal 的接口 / 滤波 / RX0 中断 / 回调路径相同；唯一差别是 BTR 的
+  LBKM / SILM 模式位与外部物理层。`HAL_CAN_Init` 把 `Init.Mode` 写入 BTR；
+  `bsp_can_init` 每次设置 `Init.Mode` 后调用 `HAL_CAN_Init`，Normal 应清 LBKM。
+- 防御性改动（`BSP/Driver/stm32f4xx/bsp_can_f4.c`）：
+  - `HAL_CAN_Init` 后回读 BTR 的 LBKM / SILM：Normal 必须为 0、LOOPBACK 必须置 LBKM，否则返回 `BSP_ERR_IO`；
+  - `HAL_CAN_Start` 后回读 MCR 的 INRQ 必须为 0（确认已退出初始化模式）。
+- 诊断输出（`main.c`）：Normal 初始化成功后打印 `[I][CAN] check BTR=0x........ MCR=0x........`；
+  期望 BTR = 0x001A0002、MCR = 0x00000040。
+- 编译：Keil ARMCLANG V6.24 全量重建 **0 Error / 0 Warning**
+  （Code=16810，RO=1090，RW=20，ZI=2020）。
+- 待开发者：烧录后把 `check BTR/MCR` 那行发我；若 BTR=0x401A0002 则仍是 loopback（另查）；
+  若 BTR=0x001A0002 则模式已确认 Normal，问题集中在物理层 / 供电。
+
 ## 待定（按顺序）
 
 - **FreeRTOS（暂缓）**：2026-12-19 学长建议先不用 RTOS，先完成裸机版；尝试的 F1/F2 保留在分支
