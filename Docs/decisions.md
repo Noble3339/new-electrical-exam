@@ -327,6 +327,16 @@
 - 编译：Keil ARMCLANG V6.24 全量重建 **0 Error / 0 Warning**
   （Code=17698，RO=1254，RW=20，ZI=2068）。
 - 待开发者：全 CAN 口拔空 → 烧录 → 发 PCLK1、两条 trx loop、rx idle、tx0 日志。
+- 上板结果（开发者，16:35 截图，全 CAN 口拔空）：
+  - PCLK1 行被串口截断（只显示 `[I] 00 Hz`），暂未确认该数值；BTR 仍为 0x001A0002。
+  - **CAN1 trx loop：TXD0->RXD1、TXD1->RXD1**；**CAN2 trx loop：同样 TXD0->RXD1、TXD1->RXD1**
+    → TXD 拉低时 RXD 仍为高，**两颗 TJA1044 都没有驱动/接收响应**。
+  - `tx0`：`TSR=0x19000008 ESR=0x77000055` → REC=0x77（119）、TEC=0、LEC=5、BOFF=1、EWGF=1
+    → 控制器仍进入 bus-off。
+  - trx loop 已绕过 CAN 控制器，因此可以排除代码/位时序；问题指向 TJA1044 这一级的
+    **VCC_5V、STB、TXD/RXD 路径、MCU 引脚或板级**。
+  - 下一步只差两个静态电压：CAN2 口 pin1(5V)-pin2(GND)，以及 U14/U15 pin8 STB（应为 0V）；
+    并确认板子的 VCC_5V 是否真的由 24V 输入/USB 供电，而不是只靠 SWD 3.3V。
 
 ## 待定（按顺序）
 
