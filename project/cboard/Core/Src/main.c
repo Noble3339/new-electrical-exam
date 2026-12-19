@@ -62,12 +62,16 @@ void SystemClock_Config(void);
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
 /*
- * GM6020 bring-up on CAN1.
- *   - print the latest feedback of motors 1..7 every 200 ms;
- *   - after a 1 s settle, command about 1 V for 300 ms, three times, with 2 s
- *     of zero between pulses (motor fixed, hands clear);
- *   - every other moment the voltage command stays 0.
+ * GM6020 bring-up on CAN1: the main loop prints the latest feedback of
+ * motors 1..7 every 200 ms. The small-voltage test is off by default now
+ * that it has been accepted (2026-12-19); set MOTOR_TEST_ENABLE to 1 to run
+ * it again:
+ *   after a 1 s settle, command about 1 V for 300 ms three times, with 2 s
+ *   of zero between pulses (motor fixed, hands clear).
  */
+#define MOTOR_TEST_ENABLE     0
+
+#if MOTOR_TEST_ENABLE
 #define MOTOR_TEST_ID         1u
 #define MOTOR_TEST_VOLTAGE    1000   /* millivolts: about 1 V */
 #define MOTOR_TEST_PULSE_MS   300u
@@ -89,12 +93,14 @@ typedef enum {
 } test_phase_e;
 
 static uint8_t s_can_ready;
+#endif /* MOTOR_TEST_ENABLE */
 
 static bsp_err_e log_sink_uart(const char *data, uint16_t len)
 {
     return bsp_uart_send(BSP_UART_1, (const uint8_t *)data, len, 100u);
 }
 
+#if MOTOR_TEST_ENABLE
 static void motor_test_log_pulse_on(uint32_t index)
 {
     (void)bsp_log_write(BSP_LOG_INFO, "TEST", "pulse %lu/%u ON v=%d",
@@ -183,6 +189,7 @@ static void motor_test_service(void)
         s_last_err = ret;
     }
 }
+#endif /* MOTOR_TEST_ENABLE */
 /* USER CODE END 0 */
 
 /**
@@ -234,7 +241,9 @@ int main(void)
     } else if (mod_gm6020_init(BSP_CAN_1) != BSP_OK) {
       (void)bsp_log_write(BSP_LOG_ERROR, "GM6020", "module init failed");
     } else {
+#if MOTOR_TEST_ENABLE
       s_can_ready = 1u;
+#endif
       (void)bsp_log_write(BSP_LOG_INFO, "CAN", "CAN1 ready 1Mbps");
       (void)bsp_log_write(BSP_LOG_INFO, "GM6020", "waiting feedback 0x205..0x20B");
     }
@@ -281,7 +290,9 @@ int main(void)
         }
       }
     }
+#if MOTOR_TEST_ENABLE
     motor_test_service();
+#endif
   }
   /* USER CODE END 3 */
 }
