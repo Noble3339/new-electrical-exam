@@ -27,6 +27,7 @@
 #include "bsp_log.h"
 #include "bsp_tick.h"
 #include "bsp_uart.h"
+#include "app_tasks.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -109,20 +110,15 @@ int main(void)
 
   /* Infinite loop */
   /* USER CODE BEGIN WHILE */
+  if (app_tasks_start() != BSP_OK) {
+    (void)bsp_log_write(BSP_LOG_ERROR, "APP", "tasks start failed");
+    Error_Handler();
+  }
   while (1)
   {
     /* USER CODE END WHILE */
 
     /* USER CODE BEGIN 3 */
-    {
-      static uint32_t last_ms;
-      uint32_t now_ms = bsp_tick_ms();
-
-      if ((now_ms - last_ms) >= 1000u) {
-        last_ms = now_ms;
-        (void)bsp_log_write(BSP_LOG_INFO, "TICK", "tick");
-      }
-    }
   }
   /* USER CODE END 3 */
 }

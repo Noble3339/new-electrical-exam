@@ -158,6 +158,23 @@
   接口 / BSP 驱动未改；Keil 0 Error / 0 Warning。
 - 下一步：C2/C3 四题口述验收 → 主线下一模块（FreeRTOS / CAN / I2C 等）。
 
+## D-015 C8T6 FreeRTOS F1 最小调度（2026-12-19，开发者选 A）
+
+- 下一模块：先 **FreeRTOS 任务框架**（先 C8T6，再 C 板）；使用**原生 FreeRTOS API**，不用 CMSIS-RTOS 包装。
+- 内核：FreeRTOS **V10.3.1**（F1 固件包），放在 `project/c8t6/Middlewares/Third_Party/FreeRTOS`；
+  AC6 使用 **GCC/ARM_CM3 port**；`heap_4`（6 KB）；`configTICK_RATE_HZ = 1000`。
+- 时基：**FreeRTOS 用 SysTick**；**HAL 1 ms tick 移到 TIM3**（`stm32f1xx_hal_timebase_tim.c`，TIM3 中断直接
+  `HAL_IncTick`）；**`bsp_tick` 仍在 TIM4**。
+  - `stm32f1xx_it.c` 删除 SVC / PendSV / SysTick 三个定义，由 `port.c` 通过 `FreeRTOSConfig.h` 的宏接管。
+  - TIM3 优先级 `TICK_INT_PRIORITY=15`（只调 `HAL_IncTick`）；TIM4 优先级 0（只自增 tick，不调用 FreeRTOS API）。
+- 应用层：`Applications/app_tasks.c/.h`；F1 只创建 `heartbeat` 任务（128 words、priority 1、1 s、`vTaskDelayUntil`），
+  日志 `[I][TASK] heartbeat`；`main.c` 调 `app_tasks_start()`。
+- 验证：Keil ARMCLANG V6.24 全量重建 **0 Error / 0 Warning**（Code=16348，RO-data=876，RW-data=20，ZI-data=8396）；
+  map 确认 SVC/PendSV/SysTick 在 `port.o`、`HAL_InitTick` 来自 timebase、TIM3 与 TIM4 分离。
+- 待开发者上板：串口应每秒 `[I][TASK] heartbeat`；Watch `uwTick` 与 `s_tick_ms` 应 1 s +1000。
+  F2 再加 worker / logger / 队列 / 互斥量。
+- 注意：C8T6 工程已手工接入 FreeRTOS / TIM3 时基；CubeMX 重新生成会覆盖，先读本记录。
+
 ## 待定（按顺序）
 
 - 目录名、文件前缀、命名规范。
