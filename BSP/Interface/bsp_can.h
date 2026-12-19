@@ -12,6 +12,7 @@ extern "C" {
 
 typedef enum {
     BSP_CAN_1 = 0,
+    BSP_CAN_2,
     BSP_CAN_MAX
 } bsp_can_port_e;
 

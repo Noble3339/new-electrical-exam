@@ -12,16 +12,18 @@ static CAN_HandleTypeDef *can_handle_of(bsp_can_port_e port)
 {
     switch (port) {
     case BSP_CAN_1: return &hcan1;
+    case BSP_CAN_2: return &hcan2;
     default:        return 0;
     }
 }
 
-static void fill_filter(CAN_FilterTypeDef *f, const bsp_can_cfg_t *cfg)
+static void fill_filter(CAN_FilterTypeDef *f, const bsp_can_cfg_t *cfg,
+                        uint32_t bank)
 {
     uint32_t id   = cfg->filter_id & CAN_STD_ID_MAX;
     uint32_t mask = cfg->filter_mask & CAN_STD_ID_MAX;
 
-    f->FilterBank           = 0u;
+    f->FilterBank           = bank;
     f->FilterMode           = CAN_FILTERMODE_IDMASK;
     f->FilterScale          = CAN_FILTERSCALE_32BIT;
     f->FilterIdHigh         = (uint32_t)(id << 5);
@@ -85,7 +87,8 @@ bsp_err_e bsp_can_init(bsp_can_port_e port, const bsp_can_cfg_t *cfg)
         }
     }
 
-    fill_filter(&f, cfg);
+    /* CAN1 uses bank 0; CAN2 uses bank 14 (CAN2SB = 14). */
+    fill_filter(&f, cfg, (port == BSP_CAN_2) ? 14u : 0u);
     if (HAL_CAN_ConfigFilter(h, &f) != HAL_OK) { return BSP_ERR_IO; }
 
     if (HAL_CAN_Start(h) != HAL_OK) { return BSP_ERR_IO; }
@@ -183,8 +186,11 @@ void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan)
     bsp_can_frame_t    frame;
     CAN_RxHeaderTypeDef rx;
     uint8_t            i;
+    bsp_can_port_e     port;
 
-    if (hcan != &hcan1) { return; }
+    if (hcan == &hcan1)      { port = BSP_CAN_1; }
+    else if (hcan == &hcan2) { port = BSP_CAN_2; }
+    else                     { return; }
 
     while (HAL_CAN_GetRxFifoFillLevel(hcan, CAN_RX_FIFO0) > 0u) {
         for (i = 0u; i < BSP_CAN_MAX_DLC; i++) {
@@ -204,8 +210,8 @@ void HAL_CAN_RxFifo0MsgPendingCallback(CAN_HandleTypeDef *hcan)
         frame.rtr = (rx.RTR == CAN_RTR_REMOTE) ? 1u : 0u;
         frame.dlc = (uint8_t)rx.DLC;
 
-        if (s_rx_cb[BSP_CAN_1] != 0) {
-            s_rx_cb[BSP_CAN_1](BSP_CAN_1, &frame);
+        if (s_rx_cb[port] != 0) {
+            s_rx_cb[port](port, &frame);
         }
     }
 }

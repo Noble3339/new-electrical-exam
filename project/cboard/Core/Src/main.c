@@ -65,6 +65,10 @@ static bsp_err_e log_sink_uart(const char *data, uint16_t len)
     return bsp_uart_send(BSP_UART_1, (const uint8_t *)data, len, 100u);
 }
 
+/* 当前对照测试端口：CAN2（PB5/PB6，C 板 CAN2 4-pin 口） */
+#define CAN_TEST_PORT     BSP_CAN_2
+#define CAN_TEST_INSTANCE CAN2
+
 /* ---- CAN 环回自检（验收用，验收后可删） ---- */
 volatile uint32_t g_can_stage;
 volatile int      g_can_selftest = -1;
@@ -85,7 +89,7 @@ static void can_on_rx(bsp_can_port_e port, const bsp_can_frame_t *frame)
 {
     uint8_t i;
 
-    if (port != BSP_CAN_1 || frame == 0) { return; }
+    if (port != CAN_TEST_PORT || frame == 0) { return; }
 
     g_can_irq_count++;
     g_can_rx_id  = frame->id;
@@ -122,10 +126,10 @@ static int can_loopback_selftest(void)
     for (i = 0u; i < 8u; i++) { tx.data[i] = (uint8_t)(0x11u * (i + 1u)); }
 
     g_can_stage = 1u;
-    if (bsp_can_init(BSP_CAN_1, &cfg) != BSP_OK) { return 1; }
+    if (bsp_can_init(CAN_TEST_PORT, &cfg) != BSP_OK) { return 1; }
 
     g_can_stage = 2u;
-    if (bsp_can_send(BSP_CAN_1, &tx, 50u) != BSP_OK) { return 2; }
+    if (bsp_can_send(CAN_TEST_PORT, &tx, 50u) != BSP_OK) { return 2; }
 
     g_can_stage = 3u;
     t0 = bsp_tick_ms();
@@ -176,6 +180,7 @@ int main(void)
   MX_USART6_UART_Init();
   MX_TIM6_Init();
   MX_CAN1_Init();
+  MX_CAN2_Init();
   /* USER CODE BEGIN 2 */
   {
     const bsp_uart_cfg_t uart_cfg = { 115200u };
@@ -186,7 +191,8 @@ int main(void)
 
     (void)bsp_log_write(BSP_LOG_INFO, "BOOT", "boot v2 cboard");
 
-    (void)bsp_can_register_rx_cb(BSP_CAN_1, can_on_rx);
+    (void)bsp_log_write(BSP_LOG_INFO, "CAN", "test port CAN2 (PB5/PB6)");
+    (void)bsp_can_register_rx_cb(CAN_TEST_PORT, can_on_rx);
     g_can_selftest = can_loopback_selftest();
     if (g_can_selftest == 0) {
       (void)bsp_log_write(BSP_LOG_INFO, "CAN", "loopback ok id=0x123");
@@ -197,13 +203,13 @@ int main(void)
     {
       const bsp_can_cfg_t can_cfg = { 1000000u, 0u, 0u, BSP_CAN_MODE_NORMAL };
 
-      if (bsp_can_init(BSP_CAN_1, &can_cfg) != BSP_OK) {
+      if (bsp_can_init(CAN_TEST_PORT, &can_cfg) != BSP_OK) {
         (void)bsp_log_write(BSP_LOG_ERROR, "CAN", "normal init failed");
       } else {
         (void)bsp_log_write(BSP_LOG_INFO, "CAN", "normal ready 1Mbps");
         (void)bsp_log_write(BSP_LOG_INFO, "CAN", "check BTR=0x%08lX MCR=0x%08lX",
-                            (unsigned long)CAN1->BTR,
-                            (unsigned long)CAN1->MCR);
+                            (unsigned long)CAN_TEST_INSTANCE->BTR,
+                            (unsigned long)CAN_TEST_INSTANCE->MCR);
         (void)bsp_log_write(BSP_LOG_INFO, "GM6020", "waiting feedback 0x204+ID");
 
         /*
@@ -221,13 +227,13 @@ int main(void)
           zero.dlc = 8u;
           for (i = 0u; i < 8u; i++) { zero.data[i] = 0u; }
 
-          if (bsp_can_send(BSP_CAN_1, &zero, 50u) == BSP_OK) {
+          if (bsp_can_send(CAN_TEST_PORT, &zero, 50u) == BSP_OK) {
             t0 = bsp_tick_ms();
             while ((bsp_tick_ms() - t0) < 2u) { }
             (void)bsp_log_write(BSP_LOG_INFO, "CAN",
                                 "tx0 id=0x1FF TSR=0x%08lX ESR=0x%08lX",
-                                (unsigned long)CAN1->TSR,
-                                (unsigned long)CAN1->ESR);
+                                (unsigned long)CAN_TEST_INSTANCE->TSR,
+                                (unsigned long)CAN_TEST_INSTANCE->ESR);
           } else {
             (void)bsp_log_write(BSP_LOG_ERROR, "CAN", "tx0 send failed");
           }

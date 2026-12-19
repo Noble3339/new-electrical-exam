@@ -268,6 +268,27 @@
   正常单板无第二节点时应是 LEC=3（ACK error）；LEC=5 说明 RX 侧一直读到显性，
   优先查 TJA1044 供电（VCC_5V）与 U14 周边（RX 引脚、R95、引脚复用）。
 
+## D-023 CAN2 对照测试（2026-12-19，开发者要求）
+
+- 目的：CAN1 单板 tx0 仍 LEC=5，判断是 U14/CAN1 这一路还是板级 5V/公共问题。
+- 硬件（官方原理图）：CAN2 = U15 TJA1044GTK/3，STB 接地；MCU **PB5 = CAN2_RX、PB6 = CAN2_TX（AF9）**；
+  CAN2 4-pin 口（J20/J21）：**pin1 = 5V、pin2 = GND、pin3 = CAN2_H、pin4 = CAN2_L**；
+  板上 R102 120Ω；VCC = VCC_5V、VIO = VCC_3V3。
+- 固件：
+  - `bsp_can` 新增 `BSP_CAN_2`；CAN1 用 filter bank 0、CAN2 用 filter bank 14（CAN2SB=14）；
+    HAL RX 回调按 hcan1 / hcan2 分派到对应端口；
+  - `cboard.ioc` 增加 CAN2（PB5/PB6、1 Mbps、CAN2_RX0 中断优先级 6）；`can.c/can.h` 重新生成，
+    `stm32f4xx_it.c` 增加 `CAN2_RX0_IRQHandler`，`main.c` 增加 `MX_CAN2_Init()`；
+  - 当前验收测试端口切到 **BSP_CAN_2**：环回自检、Normal、GM6020 捕获、tx0 全 0 帧全部走 CAN2；
+    日志增加 `[I][CAN] test port CAN2 (PB5/PB6)`。
+- 编译：Keil ARMCLANG V6.24 全量重建 **0 Error / 0 Warning**
+  （Code=17198，RO=1166，RW=20，ZI=2068）。
+- 待开发者：把电机 CAN 线改接到 CAN2 4-pin（红 → pin3 CAN2_H、黑 → pin4 CAN2_L、pin2 GND 接电机电源负极；
+  **pin1 5V 不要接电机 CAN 线**），烧录后看：
+  - CAN2 接电机时 tx0 出现 TXOK（或没接电机时 LEC=3）→ CAN2 通路可用，CAN1 的 U14/PD0 一路可疑；
+  - CAN2 仍 LEC=5 → 公共问题（VCC_5V / 板级）；CAN2 也绕不过去。
+- 注意：CAN1/CAN2 共用 VCC_5V 与 CAN1 时钟；只靠 SWD 3.3V 时两个收发器都不工作。
+
 ## 待定（按顺序）
 
 - **FreeRTOS（暂缓）**：2026-12-19 学长建议先不用 RTOS，先完成裸机版；尝试的 F1/F2 保留在分支
