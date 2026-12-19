@@ -188,6 +188,23 @@
 - 提醒：CubeMX 重新生成会带回未裁剪的 Drivers，且可能覆盖 uvprojx 中手工加的 BSP 组 / include 路径
   （CAN1 配置在 ioc 里，不会丢）。自检后的 Normal 只收不发；总线上无第二个节点 ACK 时不要外发帧
   （会重传直到 bus-off，ABOM 会自动恢复）。
+- 上板验收（2026-12-19，开发者确认）：烧录后串口出现 `[I][CAN] loopback ok id=0x123`；
+  C 板 CAN 环回 + RX0 中断接收通过。
+
+## D-019 GM6020 只收反馈验证（2026-12-19，临时）
+
+- 电机：RoboMaster GM6020（额定 24 V，CAN 1 Mbps；拨码 1–3 = ID（1–7），第 4 位 = 120Ω 终端电阻）。
+  反馈帧 ID = 0x204 + ID（ID=1 → 0x205），8 字节大端：角度 0..8191、转速 rpm、电流、温度；
+  控制帧电压 0x1FF（ID 1–4）/ 0x2FF（ID 5–7），电流 0x1FE / 0x2FE（本阶段不发控制帧）。
+  电压给定范围：2023 版官方说明 ±25000，旧版手册 ±30000；首次控制时先给小值、短脉冲。
+- 目标：先验证 Normal 模式 + RX0 中断 + GM6020 反馈解析；只收不发。
+- 临时代码在 `project/cboard/Core/Src/main.c`：RX 回调捕获 0x204..0x20B 帧；
+  主循环每 200 ms 打印 `[I][GM6020] id=0x205 ang=.. spd=.. cur=.. temp=.. n=..`；
+  Watch 变量 `g_motor_frames` / `g_motor_last_id`。正式模块放 `Modules` 还是保留在应用层，
+  待开发者验收后定。
+- 编译：Keil ARMCLANG V6.24 全量重建 **0 Error / 0 Warning**（Code=16726，RO=1062，RW=20，ZI=2020）。
+- 待开发者：烧录 + 电机 24 V 上电（ID=1、终端电阻约 60Ω）→ 串口应每 200 ms 出现反馈日志；
+  若无：查 24V、CAN1（红 CANH 黑 CANL）、ID 拨码、终端电阻、是否接在 CAN1 而非 CAN2。
 
 ## 待定（按顺序）
 

@@ -73,6 +73,14 @@ volatile uint32_t g_can_rx_id;
 volatile uint32_t g_can_rx_dlc;
 volatile uint8_t  g_can_rx_data[8];
 
+/* ---- GM6020 反馈只收测试（临时；验收后迁入 Modules） ---- */
+#define GM6020_FB_ID_BASE 0x204u
+#define GM6020_FB_ID_MAX  0x20Bu
+
+volatile uint32_t g_motor_frames;
+volatile uint32_t g_motor_last_id;
+volatile uint8_t  g_motor_last_data[8];
+
 static void can_on_rx(bsp_can_port_e port, const bsp_can_frame_t *frame)
 {
     uint8_t i;
@@ -84,6 +92,14 @@ static void can_on_rx(bsp_can_port_e port, const bsp_can_frame_t *frame)
     g_can_rx_dlc = frame->dlc;
     for (i = 0u; i < 8u; i++) {
         g_can_rx_data[i] = frame->data[i];
+    }
+
+    if (frame->id >= GM6020_FB_ID_BASE && frame->id <= GM6020_FB_ID_MAX) {
+        g_motor_frames++;
+        g_motor_last_id = frame->id;
+        for (i = 0u; i < 8u; i++) {
+            g_motor_last_data[i] = frame->data[i];
+        }
     }
 }
 
@@ -185,6 +201,7 @@ int main(void)
         (void)bsp_log_write(BSP_LOG_ERROR, "CAN", "normal init failed");
       } else {
         (void)bsp_log_write(BSP_LOG_INFO, "CAN", "normal ready 1Mbps");
+        (void)bsp_log_write(BSP_LOG_INFO, "GM6020", "waiting feedback 0x204+ID");
       }
     }
   }
@@ -204,6 +221,37 @@ int main(void)
       if ((now_ms - last_ms) >= 1000u) {
         last_ms = now_ms;
         (void)bsp_log_write(BSP_LOG_INFO, "TICK", "tick");
+      }
+    }
+    {
+      static uint32_t last_print_ms;
+      uint32_t now_ms = bsp_tick_ms();
+
+      if ((now_ms - last_print_ms) >= 200u) {
+        uint32_t id;
+        uint32_t count;
+        uint8_t data[8];
+        uint8_t i;
+
+        last_print_ms = now_ms;
+
+        __disable_irq();
+        id = g_motor_last_id;
+        count = g_motor_frames;
+        for (i = 0u; i < 8u; i++) { data[i] = g_motor_last_data[i]; }
+        __enable_irq();
+
+        if (count > 0u && id >= GM6020_FB_ID_BASE && id <= GM6020_FB_ID_MAX) {
+          uint16_t angle = (uint16_t)(((uint16_t)data[0] << 8) | data[1]);
+          int16_t speed = (int16_t)(((uint16_t)data[2] << 8) | data[3]);
+          int16_t current = (int16_t)(((uint16_t)data[4] << 8) | data[5]);
+
+          (void)bsp_log_write(BSP_LOG_INFO, "GM6020",
+                              "id=0x%03lX ang=%u spd=%d cur=%d temp=%u n=%lu",
+                              (unsigned long)id, (unsigned)angle,
+                              (int)speed, (int)current,
+                              (unsigned)data[6], (unsigned long)count);
+        }
       }
     }
   }
