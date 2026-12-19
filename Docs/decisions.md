@@ -309,6 +309,24 @@
   这只说明当时 RXD 为高，不证明 `VCC_5V` 有电，也不等于总线上没有其他节点活动。
   仍需一次**全 CAN 口拔空**的同一次运行：`rx idle` + `tx0`；若 tx0 变 LEC=3，
   板侧收发器可判正常，问题来自总线上的电机/线/其他节点。
+- tx0 最新结果（开发者，16:35 截图）：`TSR=0x19000008 ESR=0x5F000055`
+  → REC=0x5F（95）、TEC=0、LEC=5、BOFF=1、EWGF=1 → CAN 控制器进入 **bus-off**
+  （ABOM 会自动恢复）；这不是单纯的 ACK error。
+
+## D-025 CAN 收发器 GPIO 环回诊断（2026-12-19）
+
+- 目的：绕过 CAN 控制器和位时序，直接测 TJA1044 + MCU 引脚路径。
+- 做法（启动 CAN 之前，所有 CAN 口必须拔空）：
+  - CAN1_TX=PD1 暂设 GPIO 输出，拉低（显性）/拉高（隐性），读 CAN1_RX=PD0；
+  - CAN2_TX=PB6 / CAN2_RX=PB5 同样；
+  - 打印 `[I][CAN] CAN1 trx loop TXD0->RXD0 TXD1->RXD1`（期望 0 / 1），CAN2 同；
+  - 测试后恢复 AF9，再继续 loopback / Normal / tx0。
+- 判读：`TXD0->RXD0, TXD1->RXD1` 复现 → 收发器供电、TXD/RXD、MCU 引脚基本正常；
+  若 RXD 不跟随 → 收发器供电 / STB / 引脚 / 板级问题。
+- 同时打印 `[I][CAN] PCLK1=%lu Hz`（期望 42000000；BTR=0x001A0002 → 1Mbps）。
+- 编译：Keil ARMCLANG V6.24 全量重建 **0 Error / 0 Warning**
+  （Code=17698，RO=1254，RW=20，ZI=2068）。
+- 待开发者：全 CAN 口拔空 → 烧录 → 发 PCLK1、两条 trx loop、rx idle、tx0 日志。
 
 ## 待定（按顺序）
 
