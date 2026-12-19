@@ -175,6 +175,14 @@
   F2 再加 worker / logger / 队列 / 互斥量。
 - 注意：C8T6 工程已手工接入 FreeRTOS / TIM3 时基；CubeMX 重新生成会覆盖，先读本记录。
 
+## D-016 C8T6 FreeRTOS F1 上板验收通过（2026-12-19，开发者确认）
+
+- 开发者确认串口每秒输出 `[I][TASK] heartbeat`，F1 最小调度通过。
+- Watch：`uwTick = 0x1580`（HAL/TIM3），`s_tick_ms = 0x157E`（bsp_tick/TIM4，当前 build 地址 0x200002D4）；
+  两者都在增长，相差约 2 ms，说明 TIM3 与 TIM4 两路时基都在跑；FreeRTOS SysTick 由 heartbeat 任务本身验证。
+- `s_tick_ms` 是静态变量，Keil Watch 按名字会显示 cannot evaluate；用原始地址 `*(unsigned int*)0x200002D4` 读取。
+- F1 通过；下一步 F2（worker / logger / 队列 / 互斥量）。
+
 ## 待定（按顺序）
 
 - 目录名、文件前缀、命名规范。

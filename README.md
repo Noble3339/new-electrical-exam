@@ -33,7 +33,8 @@
 - **2026-12-19 修正**：C 板 HSE 是 **12 MHz**（PLLM=12），不是 8 MHz；旧配置实际 252 MHz、UART 1.5 倍乱码（D-013）
 - C 板 C2/C3 口述验收通过（2026-12-19）：时钟链、APB1/TIM6、PSC/ARR、`BSP_UART_1→huart6`、F1/F4 驱动差异
 - **2026-12-19 FreeRTOS F1**：C8T6 接入 FreeRTOS V10.3.1（原生 API）；HAL tick→TIM3、FreeRTOS→SysTick、
-  `bsp_tick`→TIM4；heartbeat 任务 1 s 日志 `[I][TASK] heartbeat`；Keil 0/0（Code=16348）；待上板验证（D-015）
+  `bsp_tick`→TIM4；heartbeat 任务 1 s 日志 `[I][TASK] heartbeat`；Keil 0/0（Code=16348）；
+  已上板验证：heartbeat 正常，`uwTick`/`s_tick_ms` 相差约 2 ms（D-016）
 
 ## 六层架构（2026-12-18 定）
 
