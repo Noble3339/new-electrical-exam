@@ -34,6 +34,8 @@
 - C 板 C2/C3 口述验收通过（2026-12-19）：时钟链、APB1/TIM6、PSC/ARR、`BSP_UART_1→huart6`、F1/F4 驱动差异
 - **2026-12-19 方向调整**：按学长建议，FreeRTOS 暂缓；main 回到裸机版（`7c63067`）；
   RTOS F1/F2 实验保留在分支 `experiment/freertos-f1-f2`。先完成裸机框架（CAN / I2C / UART 等）
+- **下一步（裸机，2026-12-19 开发者定）**：CAN（C 板 CAN1）→ I2C → UART 第二种方式（IT/DMA）
+  → Applications 裸机主循环 → 测试 / 文档 / 视频
 
 ## 六层架构（2026-12-18 定）
 
