@@ -27,9 +27,9 @@
 - 大疆 C 板最小移植工程：`project/cboard`（STM32F407IGH6；HSE 12 MHz → 168 MHz，PLLM=12；USART6 壳丝印 UART1
   3-pin PG14/PG9，115200；TIM6 1 ms，PSC=83/ARR=999）
 - F4 驱动：`bsp_tick_f4.c` / `bsp_uart_f4.c`，接口不变（`BSP_UART_1` → `huart6`）；
-  bring-up 预期输出 `[I][BOOT] boot v2 cboard` + 每秒 `[I][TICK] tick`；Keil **0 Error / 0 Warning**（待上板验证）
+  bring-up 已上板验证：`[I][BOOT] boot v2 cboard` + 每秒 `[I][TICK] tick`；Keil **0 Error / 0 Warning**
 - **2026-12-19 更新**：UART1 的 1.25 mm 线已接上，`USART6_TX` 已从 PC6 改回 **PG14**（D-012）；
-  当前为 UART1 标准配置，待上板确认 `[I][BOOT] boot v2 cboard` + 每秒 `[I][TICK] tick`
+  当前为 UART1 标准配置，串口已确认正常（D-014）
 - **2026-12-19 修正**：C 板 HSE 是 **12 MHz**（PLLM=12），不是 8 MHz；旧配置实际 252 MHz、UART 1.5 倍乱码（D-013）
 
 ## 六层架构（2026-12-18 定）

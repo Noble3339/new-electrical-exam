@@ -151,6 +151,13 @@
 - 注：PLLQ 当前仍为 4（未用 USB）；以后使用 USB OTG FS 时应改为 7（48 MHz）。
 - 待开发者：重烧并看串口，预期 `[I][BOOT] boot v2 cboard` + 每秒 `[I][TICK] tick`。
 
+## D-014 C 板最小移植上板验收通过（2026-12-19，开发者确认）
+
+- 开发者重烧 `1c4027d` 后确认串口正常：`[I][BOOT] boot v2 cboard`，之后每秒 `[I][TICK] tick`。
+- 验收项：USART6（壳丝印 UART1，PG14/PG9）115200 8N1；TIM6 1 ms；`BSP_UART_1` → `huart6`；
+  接口 / BSP 驱动未改；Keil 0 Error / 0 Warning。
+- 下一步：C2/C3 四题口述验收 → 主线下一模块（FreeRTOS / CAN / I2C 等）。
+
 ## 待定（按顺序）
 
 - 目录名、文件前缀、命名规范。
