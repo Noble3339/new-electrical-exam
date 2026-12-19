@@ -92,11 +92,11 @@
 - C8T6 bring-up 已改用日志：`log_sink_uart`（Applications/main.c）调用 `bsp_uart_send`；
   Keil 编译 0 Error / 0 Warning（Code 约 12.7KB）。
 
-## D-010 大疆 C 板最小移植（2026-12-18，开发者定）
+## D-010 大疆 C 板最小移植（2026-12-18，开发者定；时钟参数 2026-12-19 更正，见 D-013）
 
 - 工程：`project/cboard`，CubeMX 无头生成；MCU **STM32F407IGH6**，F4 固件包 V1.28.3，
   工具链 MDK-ARM V5.32（Keil ARMCLANG V6.24），C99。
-- 时钟：HSE 8 MHz → PLLM=8 / PLLN=336 / PLLP=2 → SYSCLK 168 MHz；AHB /1 = 168 MHz，
+- 时钟：HSE 12 MHz → PLLM=12 / PLLN=336 / PLLP=2 → SYSCLK 168 MHz；AHB /1 = 168 MHz，
   APB1 /4 = 42 MHz，APB2 /2 = 84 MHz；Flash latency 5。
   - 注意：APB1 分频 ≠ 1 时，APB1 定时器时钟 = 2 × PCLK1 = 84 MHz；APB2 定时器时钟 = 168 MHz。
 - UART：**USART6**（壳丝印 **UART1**，3-pin：GND/TXD/RXD；PG14=TX、PG9=RX），115200 8N1；
@@ -134,6 +134,22 @@
   板 TXD↔适配器 RXD、板 RXD↔适配器 TXD、GND 共地；115200 8N1；3.3V；不接 VCC。
 - 编译：Keil ARMCLANG V6.24 → **0 Error(s), 0 Warning(s)**（Code=12950）。
 - 待开发者：重烧 + 按 RST，确认 `[I][BOOT] boot v2 cboard` + 每秒 `[I][TICK] tick`。
+
+## D-013 更正 C 板 HSE：12 MHz（2026-12-19）
+
+- 串口乱码根因：C 板实际 HSE 是 **12 MHz**，此前沿用 C8T6 / rmc1 的 8 MHz 配置（`HSE_VALUE=8 MHz`、PLLM=8）。
+  - 错误配置下实际 SYSCLK = 12/8 × 336/2 = **252 MHz**（超过 168 MHz 规格），APB2 = 126 MHz；
+    USART6 实际波特率 = 115200 × 1.5 ≈ 172800，终端设 115200 看到乱码；TIM6 也快 1.5 倍。
+  - `huart6.Init.BaudRate` 仍是 115200、HAL 仍按 8 MHz 算 BRR=0x2D9，所以只看这些值发现不了。
+- 修正：`HSE_VALUE=12000000`，`PLLM=12`；PLLN=336、PLLP=2 → SYSCLK 168 MHz；
+  APB1 42 MHz（定时器 84 MHz）、APB2 84 MHz（定时器 168 MHz）；Flash latency 5。
+  - USART6 实际 115226（误差 0.023%），TIM6 1 ms。
+- 同步修正 `D:\deepseek\rmc\rmc1` 的 HSE/PLLM（原同样为 8 MHz / PLLM=8）并重建 0 Error / 0 Warning；
+  内部 CAN 环回看不出时钟错误，外发 CAN 波特率会同样偏 1.5 倍。
+- 编译：`project/cboard` Keil ARMCLANG V6.24 全量重建 **0 Error / 0 Warning**（Code=12950）。
+- 依据：openvela/NuttX 的 C 板 BSP（`STM32_BOARD_XTAL=12000000`、PLLM=12）与 aruw taproot 的 C 板配置（external 12 MHz crystal）。
+- 注：PLLQ 当前仍为 4（未用 USB）；以后使用 USB OTG FS 时应改为 7（48 MHz）。
+- 待开发者：重烧并看串口，预期 `[I][BOOT] boot v2 cboard` + 每秒 `[I][TICK] tick`。
 
 ## 待定（按顺序）
 
