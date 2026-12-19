@@ -158,6 +158,37 @@
   接口 / BSP 驱动未改；Keil 0 Error / 0 Warning。
 - 下一步：C2/C3 四题口述验收 → 主线下一模块（FreeRTOS / CAN / I2C 等）。
 
+## D-018 C 板 CAN 第一版（2026-12-19，开发者批准“按建议来”）
+
+- 范围：只做 C 板 CAN1（PD0=RX / PD1=TX，AF9）；APB1 42 MHz；1 Mbps
+  （Prescaler 3、BS1=11 TQ、BS2=2 TQ、SJW=1 TQ → 14 TQ = 1 µs，采样点 85.7%）。
+  CAN2 / 发送 IT/DMA / C8T6 CAN / 电机协议解析均未做。
+- 接口（`BSP/Interface/bsp_can.h`）：端口枚举 `bsp_can_port_e`（`BSP_CAN_1`）；
+  `bsp_can_cfg_t` = bitrate + filter_id + filter_mask + mode（NORMAL / LOOPBACK）；
+  `bsp_can_frame_t` = id / ide / rtr / dlc / data[8]；
+  `bsp_can_rx_cb_t(port, frame)` 在 RX0 中断上下文调用；
+  函数 `bsp_can_init` / `bsp_can_register_rx_cb` / `bsp_can_send` / `bsp_can_deinit`。
+- 行为约定：第一版只支持 1 Mbps，其它返回 `BSP_ERR_PARAM`；
+  滤波只配置标准 11 位 ID（掩码模式，ID / 掩码可全 0 = 全收）；帧支持标准/扩展、数据/远程；
+  `bsp_can_send` 等空闲发送邮箱，入队即返回 `BSP_OK`（不代表总线已 ACK）；
+  `timeout_ms = 0` 不等待，满邮箱返回 `BSP_ERR_BUSY`；超时 `BSP_ERR_TIMEOUT`；
+  未初始化返回 `BSP_ERR_STATE`；再次 `bsp_can_init` 会先 Stop 再按新 cfg 重配（切模式用）。
+- 驱动（`BSP/Driver/stm32f4xx/bsp_can_f4.c`）：`BSP_CAN_1 → hcan1`；
+  `HAL_CAN_RxFifo0MsgPendingCallback` 取空 FIFO0 后逐帧调用注册回调；HAL 仅出现在 Driver。
+- C 板工程：`cboard.ioc` 增加 CAN1 + NVIC CAN1_RX0（优先级 6）；`Core/Src/can.c` / `can.h` 由 CubeMX 生成；
+  `stm32f4xx_hal_conf.h` 打开 `HAL_CAN_MODULE_ENABLED`；`stm32f4xx_it.c` 加 `CAN1_RX0_IRQHandler`；
+  Keil 工程加入 `can.c`、`stm32f4xx_hal_can.c`、`bsp_can_f4.c`。
+- 验收（自检）：上电 `MX_CAN1_Init` → `bsp_can_init(LOOPBACK)` → 发标准帧 ID=0x123、DLC=8、
+  数据 0x11..0x88 → RX0 中断回调收回 → 比对 → 串口打 `[I][CAN] loopback ok id=0x123`；
+  然后重新 init 为 Normal，打 `[I][CAN] normal ready 1Mbps`。
+  Watch：`g_can_stage = 4`、`g_can_selftest = 0`、`g_can_irq_count >= 1`（全局 volatile，Keil 可按名看）。
+- 编译：Keil ARMCLANG V6.24 全量重建 **0 Error / 0 Warning**
+  （Code=16414，RO=1006，RW=20，ZI=2004）。
+- 待开发者：烧录 + 按 RST，确认上述串口日志和 Watch。
+- 提醒：CubeMX 重新生成会带回未裁剪的 Drivers，且可能覆盖 uvprojx 中手工加的 BSP 组 / include 路径
+  （CAN1 配置在 ioc 里，不会丢）。自检后的 Normal 只收不发；总线上无第二个节点 ACK 时不要外发帧
+  （会重传直到 bus-off，ABOM 会自动恢复）。
+
 ## 待定（按顺序）
 
 - **FreeRTOS（暂缓）**：2026-12-19 学长建议先不用 RTOS，先完成裸机版；尝试的 F1/F2 保留在分支

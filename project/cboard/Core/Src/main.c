@@ -18,12 +18,14 @@
 /* USER CODE END Header */
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
+#include "can.h"
 #include "tim.h"
 #include "usart.h"
 #include "gpio.h"
 
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
+#include "bsp_can.h"
 #include "bsp_log.h"
 #include "bsp_tick.h"
 #include "bsp_uart.h"
@@ -62,6 +64,68 @@ static bsp_err_e log_sink_uart(const char *data, uint16_t len)
 {
     return bsp_uart_send(BSP_UART_1, (const uint8_t *)data, len, 100u);
 }
+
+/* ---- CAN 环回自检（验收用，验收后可删） ---- */
+volatile uint32_t g_can_stage;
+volatile int      g_can_selftest = -1;
+volatile uint32_t g_can_irq_count;
+volatile uint32_t g_can_rx_id;
+volatile uint32_t g_can_rx_dlc;
+volatile uint8_t  g_can_rx_data[8];
+
+static void can_on_rx(bsp_can_port_e port, const bsp_can_frame_t *frame)
+{
+    uint8_t i;
+
+    if (port != BSP_CAN_1 || frame == 0) { return; }
+
+    g_can_irq_count++;
+    g_can_rx_id  = frame->id;
+    g_can_rx_dlc = frame->dlc;
+    for (i = 0u; i < 8u; i++) {
+        g_can_rx_data[i] = frame->data[i];
+    }
+}
+
+static int can_loopback_selftest(void)
+{
+    const bsp_can_cfg_t cfg = { 1000000u, 0u, 0u, BSP_CAN_MODE_LOOPBACK };
+    bsp_can_frame_t tx;
+    uint32_t t0;
+    uint8_t i;
+
+    g_can_irq_count = 0u;
+    g_can_rx_id  = 0u;
+    g_can_rx_dlc = 0u;
+    for (i = 0u; i < 8u; i++) { g_can_rx_data[i] = 0u; }
+
+    tx.id  = 0x123u;
+    tx.ide = 0u;
+    tx.rtr = 0u;
+    tx.dlc = 8u;
+    for (i = 0u; i < 8u; i++) { tx.data[i] = (uint8_t)(0x11u * (i + 1u)); }
+
+    g_can_stage = 1u;
+    if (bsp_can_init(BSP_CAN_1, &cfg) != BSP_OK) { return 1; }
+
+    g_can_stage = 2u;
+    if (bsp_can_send(BSP_CAN_1, &tx, 50u) != BSP_OK) { return 2; }
+
+    g_can_stage = 3u;
+    t0 = bsp_tick_ms();
+    while ((bsp_tick_ms() - t0) < 50u) {
+        if (g_can_irq_count > 0u) { break; }
+    }
+    if (g_can_irq_count == 0u) { return 3; }
+    if (g_can_rx_id != tx.id)  { return 4; }
+    if (g_can_rx_dlc != tx.dlc) { return 5; }
+    for (i = 0u; i < 8u; i++) {
+        if (g_can_rx_data[i] != tx.data[i]) { return 6; }
+    }
+
+    g_can_stage = 4u;
+    return 0;
+}
 /* USER CODE END 0 */
 
 /**
@@ -95,6 +159,7 @@ int main(void)
   MX_GPIO_Init();
   MX_USART6_UART_Init();
   MX_TIM6_Init();
+  MX_CAN1_Init();
   /* USER CODE BEGIN 2 */
   {
     const bsp_uart_cfg_t uart_cfg = { 115200u };
@@ -104,6 +169,24 @@ int main(void)
     if (bsp_log_init(log_sink_uart, BSP_LOG_INFO) != BSP_OK) { Error_Handler(); }
 
     (void)bsp_log_write(BSP_LOG_INFO, "BOOT", "boot v2 cboard");
+
+    (void)bsp_can_register_rx_cb(BSP_CAN_1, can_on_rx);
+    g_can_selftest = can_loopback_selftest();
+    if (g_can_selftest == 0) {
+      (void)bsp_log_write(BSP_LOG_INFO, "CAN", "loopback ok id=0x123");
+    } else {
+      (void)bsp_log_write(BSP_LOG_ERROR, "CAN", "loopback FAIL code=%d", g_can_selftest);
+    }
+
+    {
+      const bsp_can_cfg_t can_cfg = { 1000000u, 0u, 0u, BSP_CAN_MODE_NORMAL };
+
+      if (bsp_can_init(BSP_CAN_1, &can_cfg) != BSP_OK) {
+        (void)bsp_log_write(BSP_LOG_ERROR, "CAN", "normal init failed");
+      } else {
+        (void)bsp_log_write(BSP_LOG_INFO, "CAN", "normal ready 1Mbps");
+      }
+    }
   }
   /* USER CODE END 2 */
 

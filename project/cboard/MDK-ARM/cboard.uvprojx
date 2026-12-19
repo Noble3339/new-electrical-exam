@@ -415,6 +415,11 @@
               <FilePath>../Core/Src/usart.c</FilePath>
             </File>
             <File>
+              <FileName>can.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../Core/Src/can.c</FilePath>
+            </File>
+            <File>
               <FileName>stm32f4xx_it.c</FileName>
               <FileType>1</FileType>
               <FilePath>../Core/Src/stm32f4xx_it.c</FilePath>
@@ -509,6 +514,11 @@
               <FileType>1</FileType>
               <FilePath>../Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_uart.c</FilePath>
             </File>
+            <File>
+              <FileName>stm32f4xx_hal_can.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_can.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
@@ -543,6 +553,11 @@
               <FileName>bsp_uart_f4.c</FileName>
               <FileType>1</FileType>
               <FilePath>../../../BSP/Driver/stm32f4xx/bsp_uart_f4.c</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_can_f4.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../../../BSP/Driver/stm32f4xx/bsp_can_f4.c</FilePath>
             </File>
           </Files>
         </Group>
