@@ -60,6 +60,9 @@ void SystemClock_Config(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
+/* Keep the direct TXD/RXD test off while a motor is on the bus. */
+#define CAN_TRX_LOOP_TEST 0
+
 static bsp_err_e log_sink_uart(const char *data, uint16_t len)
 {
     return bsp_uart_send(BSP_UART_1, (const uint8_t *)data, len, 100u);
@@ -70,6 +73,7 @@ static bsp_err_e log_sink_uart(const char *data, uint16_t len)
  * through the same transceiver. This bypasses the CAN controller and tests
  * TJA1044 power / TXD / RXD / MCU pin path. All CAN ports must be empty.
  */
+#if CAN_TRX_LOOP_TEST
 static void can_trx_loop_test(const char *name, GPIO_TypeDef *port,
                               uint16_t tx_pin, uint16_t rx_pin, uint32_t af)
 {
@@ -112,6 +116,7 @@ static void can_trx_loop_test(const char *name, GPIO_TypeDef *port,
                         name, (unsigned long)rx_low, (unsigned long)tx_low,
                         (unsigned long)rx_high, (unsigned long)tx_high);
 }
+#endif
 
 /* 当前测试端口：CAN1（PD0/PD1，C 板 CAN1 2-pin 口） */
 #define CAN_TEST_PORT     BSP_CAN_1
@@ -245,9 +250,11 @@ int main(void)
                         (unsigned)((GPIOB->IDR & GPIO_PIN_5) ? 1u : 0u));
     (void)bsp_log_write(BSP_LOG_INFO, "CAN", "PCLK1=%lu Hz",
                         (unsigned long)HAL_RCC_GetPCLK1Freq());
+#if CAN_TRX_LOOP_TEST
     (void)bsp_log_write(BSP_LOG_INFO, "CAN", "trx loop test (all CAN ports empty)");
     can_trx_loop_test("CAN1", GPIOD, GPIO_PIN_1, GPIO_PIN_0, GPIO_AF9_CAN1);
     can_trx_loop_test("CAN2", GPIOB, GPIO_PIN_6, GPIO_PIN_5, GPIO_AF9_CAN2);
+#endif
     (void)bsp_can_register_rx_cb(CAN_TEST_PORT, can_on_rx);
     g_can_selftest = can_loopback_selftest();
     if (g_can_selftest == 0) {

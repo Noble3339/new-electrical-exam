@@ -346,6 +346,20 @@
   - 编译：Keil ARMCLANG V6.24 全量重建 **0 Error / 0 Warning**
     （Code=17754，RO=1254，RW=20，ZI=2068）。
   - 待开发者：全 CAN 口拔空复测并回传两条 trx loop；若 RXD 仍不跟随，量 U14/U15 pin8 STB 是否 0V。
+- 复测结果（开发者，17:10）：
+  - 短脉冲 trx loop 通过：`CAN1 trx loop TXD0->RXD0/TX0 TXD1->RXD1/TX1`，CAN2 相同
+    → TJA1044、5V 供电、TXD/RXD 与 MCU 引脚正常。**上次长脉冲失败是测试误判**；
+    此前“板侧收发器不工作”的结论撤回，开发者的判断正确。
+  - 全 CAN 口拔空时 tx0：`TSR=0x19000008 ESR=0x00480030` → REC=0、TEC=0x48（72）、LEC=3（ACK error）、
+    EWGF/EPVF/BOFF=0。单板无第二节点时这正是**预期的无 ACK 状态**，证明 CAN1 控制器与收发器正常。
+- 为下一步接电机测试，用 `CAN_TRX_LOOP_TEST 0` 关闭直接拉 TXD 的测试（避免给电机送非帧脉冲）；
+  tx0 全 0 帧保留。编译：Keil ARMCLANG V6.24 全量重建 **0 Error / 0 Warning**
+  （Code=17266，RO=1214，RW=20，ZI=2068）。
+- 下一步：接回电机（ID=1、SW4 ON、24V、共地、CAN1_H/L 正确）并烧录，观察：
+  - tx0 变为成功（TXOK0=1、ESR LEC=0、TEC=0，TSR 典型 0x1C000003）并出现 GM6020 反馈 → 链路恢复；
+  - tx0 仍 LEC=3（无 ACK）→ 查 CAN1_H/L 极性（原理图 CAN1 2-pin：pin1=CAN1_L、pin2=CAN1_H；
+    电机红=H、黑=L）与电机 CAN 口/供电；
+  - tx0 变 LEC=5 → 总线存在冲突/极性错误，优先查 H/L。
 
 ## 待定（按顺序）
 
