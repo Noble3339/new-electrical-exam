@@ -337,6 +337,15 @@
     **VCC_5V、STB、TXD/RXD 路径、MCU 引脚或板级**。
   - 下一步只差两个静态电压：CAN2 口 pin1(5V)-pin2(GND)，以及 U14/U15 pin8 STB（应为 0V）；
     并确认板子的 VCC_5V 是否真的由 24V 输入/USB 供电，而不是只靠 SWD 3.3V。
+- 复测修订（2026-12-19，开发者提供 GM6020 手册并确认 5V 正常）：
+  - 手册核对：CAN 1Mbps；控制帧 0x1FF（ID 1–4）/ 0x2FF（ID 5–7）；反馈 ID 0x204+ID、1kHz；
+    电机按控制信号自动切换 CAN/PWM 模式 → 协议侧设置无问题。
+  - 原 trx loop 用 10000 次循环，考虑 TJA1044 TXD dominant timeout（最小 0.8ms）可能太接近，
+    可能造成误判；改为 1000 次循环（几十 µs），并回读 TX 引脚电平。
+  - 新日志格式：`CAN1 trx loop TXD0->RXD0/TX0 TXD1->RXD1/TX1`（TX 应跟随设置，RXD 应跟随 TX）。
+  - 编译：Keil ARMCLANG V6.24 全量重建 **0 Error / 0 Warning**
+    （Code=17754，RO=1254，RW=20，ZI=2068）。
+  - 待开发者：全 CAN 口拔空复测并回传两条 trx loop；若 RXD 仍不跟随，量 U14/U15 pin8 STB 是否 0V。
 
 ## 待定（按顺序）
 

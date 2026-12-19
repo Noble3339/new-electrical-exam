@@ -75,7 +75,9 @@ static void can_trx_loop_test(const char *name, GPIO_TypeDef *port,
 {
     GPIO_InitTypeDef gpio = {0};
     volatile uint32_t d;
+    uint32_t tx_low;
     uint32_t rx_low;
+    uint32_t tx_high;
     uint32_t rx_high;
 
     gpio.Pin = tx_pin;
@@ -85,11 +87,17 @@ static void can_trx_loop_test(const char *name, GPIO_TypeDef *port,
     HAL_GPIO_Init(port, &gpio);
 
     HAL_GPIO_WritePin(port, tx_pin, GPIO_PIN_RESET);
-    for (d = 0u; d < 10000u; d++) { }
+    /*
+     * Keep the pulse well below the TJA1044 TXD dominant time-out
+     * (min 0.8 ms). At 168 MHz this loop is only tens of microseconds.
+     */
+    for (d = 0u; d < 1000u; d++) { }
+    tx_low = (HAL_GPIO_ReadPin(port, tx_pin) == GPIO_PIN_SET) ? 1u : 0u;
     rx_low = (HAL_GPIO_ReadPin(port, rx_pin) == GPIO_PIN_SET) ? 1u : 0u;
 
     HAL_GPIO_WritePin(port, tx_pin, GPIO_PIN_SET);
-    for (d = 0u; d < 10000u; d++) { }
+    for (d = 0u; d < 1000u; d++) { }
+    tx_high = (HAL_GPIO_ReadPin(port, tx_pin) == GPIO_PIN_SET) ? 1u : 0u;
     rx_high = (HAL_GPIO_ReadPin(port, rx_pin) == GPIO_PIN_SET) ? 1u : 0u;
 
     gpio.Pin = tx_pin | rx_pin;
@@ -100,8 +108,9 @@ static void can_trx_loop_test(const char *name, GPIO_TypeDef *port,
     HAL_GPIO_Init(port, &gpio);
 
     (void)bsp_log_write(BSP_LOG_INFO, "CAN",
-                        "%s trx loop TXD0->RXD%lu TXD1->RXD%lu",
-                        name, (unsigned long)rx_low, (unsigned long)rx_high);
+                        "%s trx loop TXD0->RXD%lu/TX%lu TXD1->RXD%lu/TX%lu",
+                        name, (unsigned long)rx_low, (unsigned long)tx_low,
+                        (unsigned long)rx_high, (unsigned long)tx_high);
 }
 
 /* 当前测试端口：CAN1（PD0/PD1，C 板 CAN1 2-pin 口） */
