@@ -256,6 +256,13 @@
 - 编译：Keil ARMCLANG V6.24 全量重建 **0 Error / 0 Warning**
   （Code=16922，RO=1142，RW=20，ZI=2020）。
 - 待开发者：烧录后把 `[I][CAN] tx0 ...` 那行发我。
+- 上板结果（开发者，15:52）：`TSR=0x19000008 ESR=0x00100050` →
+  TERR0=1、TXOK0=0、TME0=0（mailbox0 仍在重传）；ESR LEC=5（**bit-dominant error**）、
+  TEC=16、REC=0、error active。说明**物理层有总线错误，不只是“没 ACK”**。
+- 下一步隔离：拔掉电机 CAN 信号线（保留板载 120Ω）后复位，再看 tx0：
+  - 仅板正常应得到 **LEC=3（ACK error）**（没有其他节点回 ACK，属正常）；
+  - 若仅板仍是 LEC=5 → 板侧收发器 / RX / 5V 供电问题；
+  - 若仅板 LEC=3、接电机才 LEC=5 → 电机 / 线束导致总线显性冲突（查 CANH/CANL 极性、短线、电机收发器）。
 
 ## 待定（按顺序）
 
