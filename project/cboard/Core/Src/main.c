@@ -205,6 +205,33 @@ int main(void)
                             (unsigned long)CAN1->BTR,
                             (unsigned long)CAN1->MCR);
         (void)bsp_log_write(BSP_LOG_INFO, "GM6020", "waiting feedback 0x204+ID");
+
+        /*
+         * Diagnostic only: send one zero-voltage frame (ID 1..4 => 0x1FF,
+         * all channels 0) and report the TX status. Zero command = no torque.
+         */
+        {
+          bsp_can_frame_t zero;
+          uint32_t t0;
+          uint8_t i;
+
+          zero.id = 0x1FFu;
+          zero.ide = 0u;
+          zero.rtr = 0u;
+          zero.dlc = 8u;
+          for (i = 0u; i < 8u; i++) { zero.data[i] = 0u; }
+
+          if (bsp_can_send(BSP_CAN_1, &zero, 50u) == BSP_OK) {
+            t0 = bsp_tick_ms();
+            while ((bsp_tick_ms() - t0) < 2u) { }
+            (void)bsp_log_write(BSP_LOG_INFO, "CAN",
+                                "tx0 id=0x1FF TSR=0x%08lX ESR=0x%08lX",
+                                (unsigned long)CAN1->TSR,
+                                (unsigned long)CAN1->ESR);
+          } else {
+            (void)bsp_log_write(BSP_LOG_ERROR, "CAN", "tx0 send failed");
+          }
+        }
       }
     }
   }
