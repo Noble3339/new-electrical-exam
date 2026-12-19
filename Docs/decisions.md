@@ -381,6 +381,38 @@
 - 后续建议：清理临时诊断（启动 loopback、tx0、PCLK1/rx idle、CAN2 对照），
   把 GM6020 反馈解析从 `main.c` 挪到 `Modules`（位置待开发者定），再试小电压帧控制。
 
+## D-027 CAN 收口：清诊断 + GM6020 进 Modules + 小电压测试（2026-12-19，开发者定）
+
+- 开发者定的三件事：① 清启动 loopback / tx0 / PCLK1 / rx idle / CAN2 对照等临时诊断；
+  ② GM6020 反馈解析挪出 `main.c`，放 Modules 还是 Applications 由AI 助手定；③ 小电压帧测试电机。
+- 位置决定：**放 Modules**（不是 Applications）。GM6020 是设备协议与总线操作，属 Modules；
+  Applications 只做初始化顺序与业务循环。模块只依赖 `bsp_can.h` / `bsp_err.h`，不碰 HAL。
+- 新增：
+  - `Modules/mod_gm6020_proto.h/.c`：纯协议（不依赖 BSP）：电压限幅 ±25000（2023 手册；旧手册 ±30000）、
+    大端打包、反馈拆包、反馈 ID 0x205..0x20B → 电机号 1..7。
+  - `Modules/mod_gm6020.h/.c`：`mod_gm6020_init(port)`、`mod_gm6020_send_voltages(volts[7], timeout_ms)`、
+    `mod_gm6020_get_feedback(id, &fb)`、`mod_gm6020_online(id)`、`mod_gm6020_frames(id)`；
+    反馈在 RX 中断里只写最新值，用序号（seqlock）保证主循环读到完整一帧；未收到过返回 `BSP_ERR_STATE`。
+    BSP 每口只有一个 RX 回调，一个口同一时刻归一个模块。
+  - `Tests/host/test_mod_gm6020_proto.c`：26 项断言（限幅 / 打包 / ID / 拆包 / 负值 / 空指针），并入 `build.ps1`。
+- main.c 收口：
+  - 删除：启动 loopback 自检、tx0 诊断、PCLK1 / rx idle / BTR / MCR 日志、CAN2 对照、trx-loop 函数、
+    `CAN_TRX_LOOP_TEST`、`g_can_*` / `g_motor_*` 临时 Watch 变量；保留每秒 tick 心跳。
+  - 保留：`BSP_CAN_2` 映射与 CubeMX 的 `MX_CAN2_Init()`（为后续双口预留；无启动日志、无对照测试）。
+  - 现在 main 只做：UART / tick / log → CAN1 Normal → `mod_gm6020_init` → 每 200 ms 打印 1..7 号反馈。
+  - 修正：反馈 ID 只认 0x205..0x20B（临时解析曾把 0x204 也当有效）。
+- 小电压测试（`main.c` 的 `motor_test_service`）：
+  - 门控：先收到 1 号电机反馈才发任何控制帧；没反馈就停在 waiting，避免往坏总线发帧。
+  - 时序：在线后先 1 s 零电压 → **1000（约 1 V）300 ms ×3 次**，脉冲间 2 s 零电压；控制帧 10 ms 一帧
+    （100 Hz）；除脉冲外全 0；结束继续发 0。
+  - 安全：**电机固定、手离远、24 V 稳定、随时可断电**；给定值按 ±25000 限幅。
+  - 验收：串口 `[I][TEST] GM6020 test ...` → `pulse 1/3 ON v=1000` → `pulse 1 OFF` → … →
+    `done, zero held`；`[I][GM6020] id=0x205 ... n=` 持续增长，脉冲期间 `spd/cur` 有变化；
+    若电机不动但反馈正常，下一步再试 3000（3 V），不要直接上大电压。
+- 编译：Keil ARMCLANG V6.24 全量重建 **0 Error / 0 Warning**（Code=18274，RO=1206，RW=16，ZI=2160）；
+  PC host tests 全通过。代码 commit `65f1f7a`。
+- 待开发者：烧录 + 固定电机 + 24 V，回传 TEST / GM6020 日志（或截图）与电机是否动作。
+
 ## 待定（按顺序）
 
 - **FreeRTOS（暂缓）**：2026-12-19 学长建议先不用 RTOS，先完成裸机版；尝试的 F1/F2 保留在分支
