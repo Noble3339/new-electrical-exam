@@ -340,7 +340,7 @@
               <MiscControls></MiscControls>
               <Define>USE_HAL_DRIVER,STM32F407xx</Define>
               <Undefine></Undefine>
-              <IncludePath>../Core/Inc;../Drivers/STM32F4xx_HAL_Driver/Inc;../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy;../Drivers/CMSIS/Device/ST/STM32F4xx/Include;../Drivers/CMSIS/Include;../../../BSP/Interface;../../../BSP/Driver/stm32f4xx</IncludePath>
+              <IncludePath>../Core/Inc;../Drivers/STM32F4xx_HAL_Driver/Inc;../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy;../Drivers/CMSIS/Device/ST/STM32F4xx/Include;../Drivers/CMSIS/Include;../../../BSP/Interface;../../../BSP/Driver/stm32f4xx;../../../Modules</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -558,6 +558,21 @@
               <FileName>bsp_can_f4.c</FileName>
               <FileType>1</FileType>
               <FilePath>../../../BSP/Driver/stm32f4xx/bsp_can_f4.c</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>Framework/Modules</GroupName>
+          <Files>
+            <File>
+              <FileName>mod_gm6020.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../../../Modules/mod_gm6020.c</FilePath>
+            </File>
+            <File>
+              <FileName>mod_gm6020_proto.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../../../Modules/mod_gm6020_proto.c</FilePath>
             </File>
           </Files>
         </Group>

@@ -29,6 +29,7 @@
 #include "bsp_log.h"
 #include "bsp_tick.h"
 #include "bsp_uart.h"
+#include "mod_gm6020.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -60,144 +61,127 @@ void SystemClock_Config(void);
 
 /* Private user code ---------------------------------------------------------*/
 /* USER CODE BEGIN 0 */
-/* Keep the direct TXD/RXD test off while a motor is on the bus. */
-#define CAN_TRX_LOOP_TEST 0
+/*
+ * GM6020 bring-up on CAN1.
+ *   - print the latest feedback of motors 1..7 every 200 ms;
+ *   - after a 1 s settle, command about 1 V for 300 ms, three times, with 2 s
+ *     of zero between pulses (motor fixed, hands clear);
+ *   - every other moment the voltage command stays 0.
+ */
+#define MOTOR_TEST_ID         1u
+#define MOTOR_TEST_VOLTAGE    1000   /* millivolts: about 1 V */
+#define MOTOR_TEST_PULSE_MS   300u
+#define MOTOR_TEST_REST_MS    2000u
+#define MOTOR_TEST_SETTLE_MS  1000u
+#define MOTOR_TEST_PULSES     3u
+#define MOTOR_TEST_PERIOD_MS  10u
+
+#if (MOTOR_TEST_ID < 1u) || (MOTOR_TEST_ID > MOD_GM6020_NUM)
+#error "MOTOR_TEST_ID must be 1..7"
+#endif
+
+typedef enum {
+    TEST_PHASE_IDLE = 0,
+    TEST_PHASE_SETTLE,
+    TEST_PHASE_PULSE,
+    TEST_PHASE_REST,
+    TEST_PHASE_DONE
+} test_phase_e;
+
+static uint8_t s_can_ready;
 
 static bsp_err_e log_sink_uart(const char *data, uint16_t len)
 {
     return bsp_uart_send(BSP_UART_1, (const uint8_t *)data, len, 100u);
 }
 
-/*
- * Diagnostic only: drive the transceiver TXD pin as a GPIO and read RXD
- * through the same transceiver. This bypasses the CAN controller and tests
- * TJA1044 power / TXD / RXD / MCU pin path. All CAN ports must be empty.
- */
-#if CAN_TRX_LOOP_TEST
-static void can_trx_loop_test(const char *name, GPIO_TypeDef *port,
-                              uint16_t tx_pin, uint16_t rx_pin, uint32_t af)
+static void motor_test_log_pulse_on(uint32_t index)
 {
-    GPIO_InitTypeDef gpio = {0};
-    volatile uint32_t d;
-    uint32_t tx_low;
-    uint32_t rx_low;
-    uint32_t tx_high;
-    uint32_t rx_high;
-
-    gpio.Pin = tx_pin;
-    gpio.Mode = GPIO_MODE_OUTPUT_PP;
-    gpio.Pull = GPIO_NOPULL;
-    gpio.Speed = GPIO_SPEED_FREQ_VERY_HIGH;
-    HAL_GPIO_Init(port, &gpio);
-
-    HAL_GPIO_WritePin(port, tx_pin, GPIO_PIN_RESET);
-    /*
-     * Keep the pulse well below the TJA1044 TXD dominant time-out
-     * (min 0.8 ms). At 168 MHz this loop is only tens of microseconds.
-     */
-    for (d = 0u; d < 1000u; d++) { }
-    tx_low = (HAL_GPIO_ReadPin(port, tx_pin) == GPIO_PIN_SET) ? 1u : 0u;
-    rx_low = (HAL_GPIO_ReadPin(port, rx_pin) == GPIO_PIN_SET) ? 1u : 0u;
-
-    HAL_GPIO_WritePin(port, tx_pin, GPIO_PIN_SET);
-    for (d = 0u; d < 1000u; d++) { }
-    tx_high = (HAL_GPIO_ReadPin(port, tx_pin) == GPIO_PIN_SET) ? 1u : 0u;
-    rx_high = (HAL_GPIO_ReadPin(port, rx_pin) == GPIO_PIN_SET) ? 1u : 0u;
-
-    gpio.Pin = tx_pin | rx_pin;
-    gpio.Mode = GPIO_MODE_AF_PP;
-    gpio.Pull = GPIO_NOPULL;
-    gpio.Speed = GPIO_SPEED_FREQ_VERY_HIGH;
-    gpio.Alternate = af;
-    HAL_GPIO_Init(port, &gpio);
-
-    (void)bsp_log_write(BSP_LOG_INFO, "CAN",
-                        "%s trx loop TXD0->RXD%lu/TX%lu TXD1->RXD%lu/TX%lu",
-                        name, (unsigned long)rx_low, (unsigned long)tx_low,
-                        (unsigned long)rx_high, (unsigned long)tx_high);
+    (void)bsp_log_write(BSP_LOG_INFO, "TEST", "pulse %lu/%u ON v=%d",
+                        (unsigned long)index, (unsigned)MOTOR_TEST_PULSES,
+                        (int)MOTOR_TEST_VOLTAGE);
 }
-#endif
 
-/* 当前测试端口：CAN1（PD0/PD1，C 板 CAN1 2-pin 口） */
-#define CAN_TEST_PORT     BSP_CAN_1
-#define CAN_TEST_INSTANCE CAN1
-
-/* ---- CAN 环回自检（验收用，验收后可删） ---- */
-volatile uint32_t g_can_stage;
-volatile int      g_can_selftest = -1;
-volatile uint32_t g_can_irq_count;
-volatile uint32_t g_can_rx_id;
-volatile uint32_t g_can_rx_dlc;
-volatile uint8_t  g_can_rx_data[8];
-
-/* ---- GM6020 反馈只收测试（临时；验收后迁入 Modules） ---- */
-#define GM6020_FB_ID_BASE 0x204u
-#define GM6020_FB_ID_MAX  0x20Bu
-
-volatile uint32_t g_motor_frames;
-volatile uint32_t g_motor_last_id;
-volatile uint8_t  g_motor_last_data[8];
-
-static void can_on_rx(bsp_can_port_e port, const bsp_can_frame_t *frame)
+static void motor_test_service(void)
 {
-    uint8_t i;
+    static uint32_t     s_last_send_ms;
+    static uint32_t     s_phase_start_ms;
+    static test_phase_e s_phase = TEST_PHASE_IDLE;
+    static uint32_t     s_pulses_started;
+    static bsp_err_e    s_last_err = BSP_OK;
+    int32_t             volts[MOD_GM6020_NUM];
+    uint32_t            now_ms = bsp_tick_ms();
+    uint8_t             i;
+    bsp_err_e           ret;
 
-    if (port != CAN_TEST_PORT || frame == 0) { return; }
+    if (s_can_ready == 0u) { return; }
+    /* Do not command the motor until its feedback proves it is on the bus. */
+    if (mod_gm6020_online(MOTOR_TEST_ID) == 0) { return; }
 
-    g_can_irq_count++;
-    g_can_rx_id  = frame->id;
-    g_can_rx_dlc = frame->dlc;
-    for (i = 0u; i < 8u; i++) {
-        g_can_rx_data[i] = frame->data[i];
+    if (s_phase == TEST_PHASE_IDLE) {
+        s_phase = TEST_PHASE_SETTLE;
+        s_phase_start_ms = now_ms;
+        (void)bsp_log_write(BSP_LOG_INFO, "TEST",
+                            "GM6020 test id=%u v=%d pulse=%lu ms rest=%lu ms x%u, motor fixed",
+                            (unsigned)MOTOR_TEST_ID, (int)MOTOR_TEST_VOLTAGE,
+                            (unsigned long)MOTOR_TEST_PULSE_MS,
+                            (unsigned long)MOTOR_TEST_REST_MS,
+                            (unsigned)MOTOR_TEST_PULSES);
     }
 
-    if (frame->id >= GM6020_FB_ID_BASE && frame->id <= GM6020_FB_ID_MAX) {
-        g_motor_frames++;
-        g_motor_last_id = frame->id;
-        for (i = 0u; i < 8u; i++) {
-            g_motor_last_data[i] = frame->data[i];
+    switch (s_phase) {
+    case TEST_PHASE_SETTLE:
+        if ((now_ms - s_phase_start_ms) >= MOTOR_TEST_SETTLE_MS) {
+            s_phase = TEST_PHASE_PULSE;
+            s_phase_start_ms = now_ms;
+            s_pulses_started++;
+            motor_test_log_pulse_on(s_pulses_started);
         }
-    }
-}
-
-static int can_loopback_selftest(void)
-{
-    const bsp_can_cfg_t cfg = { 1000000u, 0u, 0u, BSP_CAN_MODE_LOOPBACK };
-    bsp_can_frame_t tx;
-    uint32_t t0;
-    uint8_t i;
-
-    g_can_irq_count = 0u;
-    g_can_rx_id  = 0u;
-    g_can_rx_dlc = 0u;
-    for (i = 0u; i < 8u; i++) { g_can_rx_data[i] = 0u; }
-
-    tx.id  = 0x123u;
-    tx.ide = 0u;
-    tx.rtr = 0u;
-    tx.dlc = 8u;
-    for (i = 0u; i < 8u; i++) { tx.data[i] = (uint8_t)(0x11u * (i + 1u)); }
-
-    g_can_stage = 1u;
-    if (bsp_can_init(CAN_TEST_PORT, &cfg) != BSP_OK) { return 1; }
-
-    g_can_stage = 2u;
-    if (bsp_can_send(CAN_TEST_PORT, &tx, 50u) != BSP_OK) { return 2; }
-
-    g_can_stage = 3u;
-    t0 = bsp_tick_ms();
-    while ((bsp_tick_ms() - t0) < 50u) {
-        if (g_can_irq_count > 0u) { break; }
-    }
-    if (g_can_irq_count == 0u) { return 3; }
-    if (g_can_rx_id != tx.id)  { return 4; }
-    if (g_can_rx_dlc != tx.dlc) { return 5; }
-    for (i = 0u; i < 8u; i++) {
-        if (g_can_rx_data[i] != tx.data[i]) { return 6; }
+        break;
+    case TEST_PHASE_PULSE:
+        if ((now_ms - s_phase_start_ms) >= MOTOR_TEST_PULSE_MS) {
+            s_phase = TEST_PHASE_REST;
+            s_phase_start_ms = now_ms;
+            (void)bsp_log_write(BSP_LOG_INFO, "TEST", "pulse %lu OFF",
+                                (unsigned long)s_pulses_started);
+        }
+        break;
+    case TEST_PHASE_REST:
+        if ((now_ms - s_phase_start_ms) >= MOTOR_TEST_REST_MS) {
+            if (s_pulses_started >= MOTOR_TEST_PULSES) {
+                s_phase = TEST_PHASE_DONE;
+                (void)bsp_log_write(BSP_LOG_INFO, "TEST", "done, zero held");
+            } else {
+                s_phase = TEST_PHASE_PULSE;
+                s_phase_start_ms = now_ms;
+                s_pulses_started++;
+                motor_test_log_pulse_on(s_pulses_started);
+            }
+        }
+        break;
+    case TEST_PHASE_DONE:
+    default:
+        break;
     }
 
-    g_can_stage = 4u;
-    return 0;
+    if ((now_ms - s_last_send_ms) < MOTOR_TEST_PERIOD_MS) { return; }
+    s_last_send_ms = now_ms;
+
+    for (i = 0u; i < MOD_GM6020_NUM; i++) { volts[i] = 0; }
+    if (s_phase == TEST_PHASE_PULSE) {
+        volts[MOTOR_TEST_ID - 1u] = MOTOR_TEST_VOLTAGE;
+    }
+
+    ret = mod_gm6020_send_voltages(volts, 5u);
+    if (ret != s_last_err) {
+        if (ret == BSP_OK) {
+            (void)bsp_log_write(BSP_LOG_INFO, "TEST", "send ok");
+        } else {
+            (void)bsp_log_write(BSP_LOG_ERROR, "TEST", "send failed: %s",
+                                bsp_err_str(ret));
+        }
+        s_last_err = ret;
+    }
 }
 /* USER CODE END 0 */
 
@@ -237,6 +221,7 @@ int main(void)
   /* USER CODE BEGIN 2 */
   {
     const bsp_uart_cfg_t uart_cfg = { 115200u };
+    const bsp_can_cfg_t  can_cfg  = { 1000000u, 0u, 0u, BSP_CAN_MODE_NORMAL };
 
     if (bsp_uart_init(BSP_UART_1, &uart_cfg) != BSP_OK) { Error_Handler(); }
     if (bsp_tick_init() != BSP_OK) { Error_Handler(); }
@@ -244,64 +229,14 @@ int main(void)
 
     (void)bsp_log_write(BSP_LOG_INFO, "BOOT", "boot v2 cboard");
 
-    (void)bsp_log_write(BSP_LOG_INFO, "CAN", "test port CAN1 (PD0/PD1)");
-    (void)bsp_log_write(BSP_LOG_INFO, "CAN", "rx idle CAN1_RX=%u CAN2_RX=%u",
-                        (unsigned)((GPIOD->IDR & GPIO_PIN_0) ? 1u : 0u),
-                        (unsigned)((GPIOB->IDR & GPIO_PIN_5) ? 1u : 0u));
-    (void)bsp_log_write(BSP_LOG_INFO, "CAN", "PCLK1=%lu Hz",
-                        (unsigned long)HAL_RCC_GetPCLK1Freq());
-#if CAN_TRX_LOOP_TEST
-    (void)bsp_log_write(BSP_LOG_INFO, "CAN", "trx loop test (all CAN ports empty)");
-    can_trx_loop_test("CAN1", GPIOD, GPIO_PIN_1, GPIO_PIN_0, GPIO_AF9_CAN1);
-    can_trx_loop_test("CAN2", GPIOB, GPIO_PIN_6, GPIO_PIN_5, GPIO_AF9_CAN2);
-#endif
-    (void)bsp_can_register_rx_cb(CAN_TEST_PORT, can_on_rx);
-    g_can_selftest = can_loopback_selftest();
-    if (g_can_selftest == 0) {
-      (void)bsp_log_write(BSP_LOG_INFO, "CAN", "loopback ok id=0x123");
+    if (bsp_can_init(BSP_CAN_1, &can_cfg) != BSP_OK) {
+      (void)bsp_log_write(BSP_LOG_ERROR, "CAN", "CAN1 init failed");
+    } else if (mod_gm6020_init(BSP_CAN_1) != BSP_OK) {
+      (void)bsp_log_write(BSP_LOG_ERROR, "GM6020", "module init failed");
     } else {
-      (void)bsp_log_write(BSP_LOG_ERROR, "CAN", "loopback FAIL code=%d", g_can_selftest);
-    }
-
-    {
-      const bsp_can_cfg_t can_cfg = { 1000000u, 0u, 0u, BSP_CAN_MODE_NORMAL };
-
-      if (bsp_can_init(CAN_TEST_PORT, &can_cfg) != BSP_OK) {
-        (void)bsp_log_write(BSP_LOG_ERROR, "CAN", "normal init failed");
-      } else {
-        (void)bsp_log_write(BSP_LOG_INFO, "CAN", "normal ready 1Mbps");
-        (void)bsp_log_write(BSP_LOG_INFO, "CAN", "check BTR=0x%08lX MCR=0x%08lX",
-                            (unsigned long)CAN_TEST_INSTANCE->BTR,
-                            (unsigned long)CAN_TEST_INSTANCE->MCR);
-        (void)bsp_log_write(BSP_LOG_INFO, "GM6020", "waiting feedback 0x204+ID");
-
-        /*
-         * Diagnostic only: send one zero-voltage frame (ID 1..4 => 0x1FF,
-         * all channels 0) and report the TX status. Zero command = no torque.
-         */
-        {
-          bsp_can_frame_t zero;
-          uint32_t t0;
-          uint8_t i;
-
-          zero.id = 0x1FFu;
-          zero.ide = 0u;
-          zero.rtr = 0u;
-          zero.dlc = 8u;
-          for (i = 0u; i < 8u; i++) { zero.data[i] = 0u; }
-
-          if (bsp_can_send(CAN_TEST_PORT, &zero, 50u) == BSP_OK) {
-            t0 = bsp_tick_ms();
-            while ((bsp_tick_ms() - t0) < 2u) { }
-            (void)bsp_log_write(BSP_LOG_INFO, "CAN",
-                                "tx0 id=0x1FF TSR=0x%08lX ESR=0x%08lX",
-                                (unsigned long)CAN_TEST_INSTANCE->TSR,
-                                (unsigned long)CAN_TEST_INSTANCE->ESR);
-          } else {
-            (void)bsp_log_write(BSP_LOG_ERROR, "CAN", "tx0 send failed");
-          }
-        }
-      }
+      s_can_ready = 1u;
+      (void)bsp_log_write(BSP_LOG_INFO, "CAN", "CAN1 ready 1Mbps");
+      (void)bsp_log_write(BSP_LOG_INFO, "GM6020", "waiting feedback 0x205..0x20B");
     }
   }
   /* USER CODE END 2 */
@@ -327,32 +262,26 @@ int main(void)
       uint32_t now_ms = bsp_tick_ms();
 
       if ((now_ms - last_print_ms) >= 200u) {
-        uint32_t id;
-        uint32_t count;
-        uint8_t data[8];
-        uint8_t i;
+        uint8_t id;
 
         last_print_ms = now_ms;
+        for (id = 1u; id <= MOD_GM6020_NUM; id++) {
+          gm6020_fb_t fb;
 
-        __disable_irq();
-        id = g_motor_last_id;
-        count = g_motor_frames;
-        for (i = 0u; i < 8u; i++) { data[i] = g_motor_last_data[i]; }
-        __enable_irq();
-
-        if (count > 0u && id >= GM6020_FB_ID_BASE && id <= GM6020_FB_ID_MAX) {
-          uint16_t angle = (uint16_t)(((uint16_t)data[0] << 8) | data[1]);
-          int16_t speed = (int16_t)(((uint16_t)data[2] << 8) | data[3]);
-          int16_t current = (int16_t)(((uint16_t)data[4] << 8) | data[5]);
-
-          (void)bsp_log_write(BSP_LOG_INFO, "GM6020",
-                              "id=0x%03lX ang=%u spd=%d cur=%d temp=%u n=%lu",
-                              (unsigned long)id, (unsigned)angle,
-                              (int)speed, (int)current,
-                              (unsigned)data[6], (unsigned long)count);
+          if (mod_gm6020_online(id) != 0 &&
+              mod_gm6020_get_feedback(id, &fb) == BSP_OK) {
+            (void)bsp_log_write(BSP_LOG_INFO, "GM6020",
+                                "id=0x%03lX ang=%u spd=%d cur=%d temp=%d n=%lu",
+                                (unsigned long)(GM6020_FB_ID_BASE + id),
+                                (unsigned)fb.angle_raw,
+                                (int)fb.speed_rpm, (int)fb.current_raw,
+                                (int)fb.temp_c,
+                                (unsigned long)mod_gm6020_frames(id));
+          }
         }
       }
     }
+    motor_test_service();
   }
   /* USER CODE END 3 */
 }
