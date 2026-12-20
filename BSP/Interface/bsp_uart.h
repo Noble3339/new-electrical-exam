@@ -39,6 +39,15 @@ bsp_err_e bsp_uart_send_it(bsp_uart_port_e port, const uint8_t *buf,
 bsp_err_e bsp_uart_receive_it(bsp_uart_port_e port, uint8_t *buf,
                               uint16_t len, bsp_uart_done_cb_t cb);
 
+/*
+ * DMA-driven send / receive. Same callback semantics as the *_it functions;
+ * the buffer must stay valid until the callback runs.
+ */
+bsp_err_e bsp_uart_send_dma(bsp_uart_port_e port, const uint8_t *buf,
+                            uint16_t len, bsp_uart_done_cb_t cb);
+bsp_err_e bsp_uart_receive_dma(bsp_uart_port_e port, uint8_t *buf,
+                               uint16_t len, bsp_uart_done_cb_t cb);
+
 #ifdef __cplusplus
 }
 #endif

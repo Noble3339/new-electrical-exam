@@ -144,6 +144,58 @@ bsp_err_e bsp_uart_receive_it(bsp_uart_port_e port, uint8_t *buf,
     return BSP_OK;
 }
 
+bsp_err_e bsp_uart_send_dma(bsp_uart_port_e port, const uint8_t *buf,
+                            uint16_t len, bsp_uart_done_cb_t cb)
+{
+    UART_HandleTypeDef *h;
+    HAL_StatusTypeDef   st;
+
+    if ((unsigned)port >= (unsigned)BSP_UART_MAX) { return BSP_ERR_PARAM; }
+    if (buf == 0 || len == 0u)                     { return BSP_ERR_PARAM; }
+    if (s_uart_inited[port] == 0u)                 { return BSP_ERR_STATE; }
+    if (s_tx_busy[port] != 0u)                     { return BSP_ERR_BUSY; }
+
+    h = uart_handle_of(port);
+    if (h == 0) { return BSP_ERR_PARAM; }
+
+    s_tx_busy[port] = 1u;
+    s_tx_cb[port]   = cb;
+
+    st = HAL_UART_Transmit_DMA(h, (uint8_t *)buf, len);
+    if (st != HAL_OK) {
+        s_tx_busy[port] = 0u;
+        s_tx_cb[port]   = 0;
+        return map_hal(st);
+    }
+    return BSP_OK;
+}
+
+bsp_err_e bsp_uart_receive_dma(bsp_uart_port_e port, uint8_t *buf,
+                               uint16_t len, bsp_uart_done_cb_t cb)
+{
+    UART_HandleTypeDef *h;
+    HAL_StatusTypeDef   st;
+
+    if ((unsigned)port >= (unsigned)BSP_UART_MAX) { return BSP_ERR_PARAM; }
+    if (buf == 0 || len == 0u)                     { return BSP_ERR_PARAM; }
+    if (s_uart_inited[port] == 0u)                 { return BSP_ERR_STATE; }
+    if (s_rx_busy[port] != 0u)                     { return BSP_ERR_BUSY; }
+
+    h = uart_handle_of(port);
+    if (h == 0) { return BSP_ERR_PARAM; }
+
+    s_rx_busy[port] = 1u;
+    s_rx_cb[port]   = cb;
+
+    st = HAL_UART_Receive_DMA(h, buf, len);
+    if (st != HAL_OK) {
+        s_rx_busy[port] = 0u;
+        s_rx_cb[port]   = 0;
+        return map_hal(st);
+    }
+    return BSP_OK;
+}
+
 bsp_err_e bsp_uart_deinit(bsp_uart_port_e port)
 {
     UART_HandleTypeDef *h;

@@ -262,10 +262,11 @@ static void oled_demo_init(void)
     oled_demo_update(0u);
 }
 
-/* UART2 (USART1: PA9=TX, PB7=RX) interrupt echo demo: type on the second COM port. */
+/* UART2 (USART1: PA9=TX, PB7=RX) DMA echo demo: type on the second COM port. */
 #define UART2_ECHO_BUF_SIZE  64u
 
 static volatile uint8_t  s_uart2_ready;
+static volatile uint8_t  s_uart2_logged;
 static uint8_t           s_uart2_rx_byte;
 static uint8_t           s_uart2_tx_byte;
 static uint8_t           s_uart2_fifo[UART2_ECHO_BUF_SIZE];
@@ -275,6 +276,7 @@ static volatile uint8_t  s_uart2_tx_active;
 static volatile uint32_t s_uart2_rx_count;
 static volatile uint32_t s_uart2_tx_count;
 static volatile uint32_t s_uart2_drop_count;
+static char              s_uart2_banner[] = "\r\n[UART2] USART1 DMA echo ready, type something\r\n";
 
 static void uart2_tx_cb(bsp_uart_port_e port, bsp_err_e result);
 
@@ -286,7 +288,7 @@ static void uart2_pump_tx(void)
     s_uart2_tx_byte = s_uart2_fifo[s_uart2_tail];
     s_uart2_tail = (uint8_t)((s_uart2_tail + 1u) & (UART2_ECHO_BUF_SIZE - 1u));
     s_uart2_tx_active = 1u;
-    if (bsp_uart_send_it(BSP_UART_2, &s_uart2_tx_byte, 1u, uart2_tx_cb) != BSP_OK) {
+    if (bsp_uart_send_dma(BSP_UART_2, &s_uart2_tx_byte, 1u, uart2_tx_cb) != BSP_OK) {
         s_uart2_tx_active = 0u;
         s_uart2_drop_count++;
     }
@@ -323,7 +325,18 @@ static void uart2_rx_cb(bsp_uart_port_e port, bsp_err_e result)
         s_uart2_drop_count++;
     }
 
-    if (bsp_uart_receive_it(BSP_UART_2, &s_uart2_rx_byte, 1u, uart2_rx_cb) != BSP_OK) {
+    if (bsp_uart_receive_dma(BSP_UART_2, &s_uart2_rx_byte, 1u, uart2_rx_cb) != BSP_OK) {
+        s_uart2_ready = 0u;
+    }
+}
+
+static void uart2_banner_cb(bsp_uart_port_e port, bsp_err_e result)
+{
+    (void)port;
+    (void)result;
+    if (bsp_uart_receive_dma(BSP_UART_2, &s_uart2_rx_byte, 1u, uart2_rx_cb) == BSP_OK) {
+        s_uart2_ready = 1u;
+    } else {
         s_uart2_ready = 0u;
     }
 }
@@ -331,9 +344,9 @@ static void uart2_rx_cb(bsp_uart_port_e port, bsp_err_e result)
 static void uart2_demo_init(void)
 {
     const bsp_uart_cfg_t cfg = { 115200u };
-    static const char banner[] = "\r\n[UART2] USART1 IT echo ready, type something\r\n";
 
     s_uart2_ready = 0u;
+    s_uart2_logged = 0u;
     s_uart2_head = 0u;
     s_uart2_tail = 0u;
     s_uart2_tx_active = 0u;
@@ -347,17 +360,11 @@ static void uart2_demo_init(void)
     }
     (void)bsp_log_write(BSP_LOG_INFO, "UART", "BSP_UART_2 ready 115200 (USART1 PA9/PB7)");
 
-    if (bsp_uart_send(BSP_UART_2, (const uint8_t *)banner,
-                      (uint16_t)(sizeof(banner) - 1u), 100u) != BSP_OK) {
-        (void)bsp_log_write(BSP_LOG_WARN, "UART", "UART2 banner send failed");
-    }
-
-    if (bsp_uart_receive_it(BSP_UART_2, &s_uart2_rx_byte, 1u, uart2_rx_cb) != BSP_OK) {
-        (void)bsp_log_write(BSP_LOG_ERROR, "UART", "UART2 receive_it failed");
+    if (bsp_uart_send_dma(BSP_UART_2, (const uint8_t *)s_uart2_banner,
+                          (uint16_t)(sizeof(s_uart2_banner) - 1u), uart2_banner_cb) != BSP_OK) {
+        (void)bsp_log_write(BSP_LOG_ERROR, "UART", "UART2 banner DMA failed");
         return;
     }
-    s_uart2_ready = 1u;
-    (void)bsp_log_write(BSP_LOG_INFO, "UART", "UART2 IT echo on");
 }
 /* USER CODE END 0 */
 
@@ -481,6 +488,11 @@ int main(void)
       static uint32_t last_tx;
       static uint32_t last_drop;
       uint32_t now_ms = bsp_tick_ms();
+
+      if (s_uart2_logged == 0u) {
+        s_uart2_logged = 1u;
+        (void)bsp_log_write(BSP_LOG_INFO, "UART", "UART2 DMA echo on");
+      }
 
       if ((now_ms - last_uart_ms) >= 1000u) {
         uint32_t rx = s_uart2_rx_count;
