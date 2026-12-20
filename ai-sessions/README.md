@@ -25,7 +25,13 @@
 
 - 解决：增加 `BSP_ERR_CHECK` 与通用 CRC-16 校验接口 `bsp_check`；GM6020 反馈做帧型 / DLC / 角度范围 / 保留字节校验并计数；应用层检查日志、OLED、UART2、SPI 的返回值，反初始化路径检查 HAL 返回值；SPI 回环改为带 CRC16 的帧。
 - 学到：错误码要覆盖“初始化 / 超时 / 参数 / 状态 / 设备无响应 / IO / 数据校验”；中断回调没有返回值时用计数器把失败上抛给主循环；MDK-Lite 32 KB 限制下用 MicroLIB 控制镜像体积。
-- 验证：host 6 个套件、112 项断言全过；双板 Keil 0 Error / 0 Warning（C 板镜像 29,224 B）。本轮没有上板，MicroLIB 日志、SPI CRC 帧、GM6020 结构校验待开发者复核。
+- 验证：D-038 时 host 6 个套件、112 项断言全过；双板 Keil 0 Error / 0 Warning（C 板镜像 29,224 B）。本轮没有上板，MicroLIB 日志、SPI CRC 帧、GM6020 结构校验待开发者复核。
+
+## 阶段五：可移植性与 seqlock 修复（2026-12-20，复测反馈）
+
+- 解决：兼容旧 MSVCRT / MinGW 在 `snprintf` / `vsnprintf` 截断时返回 -1 的行为；修复 GM6020 反馈读取的 seqlock 首次读到奇数序号时使用未初始化 `s2` 的问题；新增 fake formatter 回归测试。
+- 学到：标准库的截断返回值在不同 C 运行库间不一致；seqlock 的奇数序号重试必须在读到快照和第二个序号之前完成。
+- 验证：host 7 个套件、120 项断言全过（本机 GCC 16.2.0）；双板 Keil 0 Error / 0 Warning（C 板镜像 29,292 B，C8T6 Code=12,868）；MinGW 8.1.0 环境需重跑确认。
 
 ## 涉及的主要文件
 

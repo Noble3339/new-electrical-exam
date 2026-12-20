@@ -649,9 +649,24 @@
      日志只使用整数 / 字符串格式，不使用浮点格式；MicroLIB 下的日志输出需要上板复核。
 - 测试：新增 `test_bsp_check.c`（9 项）与 `test_mod_gm6020.c`（20 项，带 CAN stub）；
   `test_bsp_err` 增加 CHECK；`test_bsp_log` 增加 set_level 返回检查；`test_mod_gm6020_proto` 增加校验用例。
-  当前 **6 个套件、112 项断言全部通过**；双板 Keil 全量重建 0 Error / 0 Warning。
+  D-038 时 **6 个套件、112 项断言全部通过**；双板 Keil 全量重建 0 Error / 0 Warning。
 - 未重跑上板：本轮没有硬件会话；MicroLIB 日志、SPI 10 字节 CRC 帧、GM6020 结构校验后的正常反馈需开发者上板复核。
 - 结论：要求 6 现在有专门错误码 `BSP_ERR_CHECK`、跨层校验链、拒绝计数与日志失败计数；deinit 与日志返回值不再被忽略。
+
+## D-039 可移植性与 seqlock 修复（2026-12-20，Host 复测反馈）
+
+- Host 复测：MinGW GCC 8.1.0 下按仓库脚本重跑，`test_bsp_log` 的 “long message still sent” 失败（74/75）；
+  根因是旧 MSVCRT / MinGW 的 `vsnprintf` 在截断时返回 -1，`bsp_log.c` 把任何负返回值判成 `BSP_ERR_IO`。
+  前缀 `snprintf` 截断时也有同类问题。这是可移植性与文档声明不一致，不是硬件功能问题。
+- 修复：
+  1. `bsp_log.c` 先清空缓冲区首部并在调用后强制 NUL 结尾；`vsnprintf` 负返回时，只要剩余缓冲区已写满就按截断继续发送，
+     未写满 / 空输出才返回 `BSP_ERR_IO`；前缀 `snprintf` 负返回也保留已经写出的前缀。
+  2. 新增 `Tests/host/test_bsp_log_trunc.c`（8 项，用 fake formatter 复现旧 MSVCRT 的 -1 截断语义）。
+  3. 同时修复 `mod_gm6020_get_feedback()` 的 seqlock：原实现第一次读到奇数序号时 `continue` 跳到 `while (s1 != s2)`，
+     此时 `s2` 尚未赋值（未定义行为）；改为 `for (;;)`，先判奇数重试，读快照并取得 `s2` 后才比较。
+- 验证：host 7 个套件、120 项断言全过（本机 GCC 16.2.0）；双板 Keil 0/0（C 板 Code=27728，镜像 29,292 B；
+  C8T6 Code=12868）。MinGW 8.1.0 的 -1 截断语义由 fake formatter 回归覆盖，需在对应环境重跑确认。
+- 未上板：本轮没有硬件会话，上板复核项同 D-038。
 
 ## 待定（按顺序）
 

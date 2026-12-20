@@ -89,13 +89,14 @@
   <rect x="830" y="232" width="230" height="232" rx="10" fill="#f0fdfa" stroke="#0f766e" stroke-width="2" stroke-dasharray="6 4"/>
   <text x="848" y="260" font-size="15" font-weight="700" fill="#115e59">Tests/host（PC，gcc）</text>
   <text x="848" y="282" font-size="12" fill="#134e4a">不依赖板子，直接验证纯逻辑</text>
-  <text x="848" y="302" font-size="12" fill="#134e4a">test_bsp_err · 9 项</text>
-  <text x="848" y="318" font-size="12" fill="#134e4a">test_bsp_check · 9 项</text>
-  <text x="848" y="334" font-size="12" fill="#134e4a">test_bsp_log · 28 项</text>
-  <text x="848" y="350" font-size="12" fill="#134e4a">test_mod_gm6020_proto · 28 项</text>
-  <text x="848" y="366" font-size="12" fill="#134e4a">test_mod_gm6020 · 20 项</text>
-  <text x="848" y="382" font-size="12" fill="#134e4a">test_mod_oled · 18 项</text>
-  <text x="848" y="402" font-size="11" fill="#0f766e">共 112 项断言，全通过</text>
+  <text x="848" y="300" font-size="12" fill="#134e4a">test_bsp_err · 9 项</text>
+  <text x="848" y="314" font-size="12" fill="#134e4a">test_bsp_check · 9 项</text>
+  <text x="848" y="328" font-size="12" fill="#134e4a">test_bsp_log · 28 项</text>
+  <text x="848" y="342" font-size="12" fill="#134e4a">test_bsp_log_trunc · 8 项</text>
+  <text x="848" y="356" font-size="12" fill="#134e4a">test_mod_gm6020_proto · 28 项</text>
+  <text x="848" y="370" font-size="12" fill="#134e4a">test_mod_gm6020 · 20 项</text>
+  <text x="848" y="384" font-size="12" fill="#134e4a">test_mod_oled · 18 项</text>
+  <text x="848" y="402" font-size="11" fill="#0f766e">共 120 项断言，全通过</text>
   <text x="848" y="420" font-size="11" fill="#0f766e">gcc -std=c99 -Wall -Wextra</text>
   <text x="848" y="436" font-size="11" fill="#0f766e">-Werror -pedantic</text>
   <line x1="830" y1="360" x2="738" y2="440" stroke="#0f766e" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#dasharrow)"/>

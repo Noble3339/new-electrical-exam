@@ -77,6 +77,7 @@ bsp_err_e bsp_log_write(bsp_log_level_e level, const char *tag,
 - `BSP_LOG_NONE` 关闭输出；级别低于当前设置的消息被过滤并返回 `BSP_OK`。
 - `NULL` sink / 非法级别 / 空 tag / 空 fmt → `BSP_ERR_PARAM`；未初始化调用 → `BSP_ERR_STATE`；sink 返回的错误原样返回。
 - `bsp_log_set_level()` 对非法级别返回 `BSP_ERR_PARAM`（不再静默忽略）；应用层 `APP_LOG` 记录每次写失败，`app_log_errors()` 可查询累计次数。
+- 截断不是错误：兼容旧 MSVCRT / MinGW 的 `snprintf` / `vsnprintf` 在截断时返回 -1；只要缓冲已写满就发送截断文本并保证 NUL 结尾，只有未写满 / 空输出才返回 `BSP_ERR_IO`（`test_bsp_log_trunc` 覆盖）。
 - **不可重入**：静态格式化缓冲，不能在 ISR 中与主循环同时调用（当前所有日志调用都在主循环）。板上的 sink 是 `bsp_uart_send(BSP_UART_1, ...)`（阻塞）。
 
 ### 2.3 `bsp_check.h`（通用数据校验）

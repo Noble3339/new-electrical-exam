@@ -95,7 +95,7 @@ if (bsp_log_write(BSP_LOG_INFO, "BOOT", "boot v2 <board>") != BSP_OK) { Error_Ha
 7. **回调函数是全局 weak 符号**：同一 MCU 上多个驱动不要都实现同一个 `HAL_*Callback` 并互相覆盖；当前驱动按句柄分派，`HAL_TIM_PeriodElapsedCallback` 只服务自己的定时器。
 8. **HAL 回调的错误语义**：UART 错误回调可能在一侧出错时把另一侧也置为 READY（本项目已修成只通知 HAL 已结束的方向）；换 HAL 版本时要重新验证。
 9. **CubeMX 重新生成**：`Core/` 的生成文件靠 USER CODE 标记保留手写内容；但 Keil 里手工加的 Framework 文件/include path 可能被覆盖，且 `cboard.ioc` 目前没有同步 USART1 的 DMA（手写在 `usart.c`）。**不要直接重新生成**；先补齐 ioc 并核对差异。
-10. **Flash/RAM 限制**：C 板工程在 MDK-Lite 32 KB 限制下使用 `-Oz` + MicroLIB；D-038 后镜像 29,224 B，剩余约 3,544 B。新板若 Flash 更大，可换更合适的优化等级；若同样受限，必须做体积取舍（当前 SPI DMA 仍未实现）。
+10. **Flash/RAM 限制**：C 板工程在 MDK-Lite 32 KB 限制下使用 `-Oz` + MicroLIB；D-038 后镜像 29,224 B，D-039 后 29,292 B，剩余约 3,476 B。新板若 Flash 更大，可换更合适的优化等级；若同样受限，必须做体积取舍（当前 SPI DMA 仍未实现）。
 11. **I-Cache / DMA 一致性**：F7/H7 等带 cache 的系列如果后续移植，DMA 缓冲区需要按 cache 行处理（本项目 F1/F4 无此问题）。
 12. **日志不可 ISR 重入**：移植后如果要在中断里打日志，需要先给日志加队列/互斥，或在驱动层只置标志，由主循环打印。
 
@@ -107,7 +107,7 @@ if (bsp_log_write(BSP_LOG_INFO, "BOOT", "boot v2 <board>") != BSP_OK) { Error_Ha
 - 外设：USART1（PA9 TX / PA10 RX，115200 8N1）、TIM4（PSC=71、ARR=999，1 ms tick，NVIC 使能）、SWD；
 - 驱动：`bsp_tick_f1.c`（TIM4）、`bsp_uart_f1.c`（`BSP_UART_1 → huart1`，阻塞）；
 - `BSP/Interface/*.h` 未改；`Applications/` 不参与该工程（main 里最小启动 + 每秒 tick）；
-- 构建：Keil ARMCLANG V6.24 **0 Error / 0 Warning**（Code=12804，RO=868，RW=16，ZI=1928）；
+- 构建：Keil ARMCLANG V6.24 **0 Error / 0 Warning**（Code=12868，RO=868，RW=16，ZI=1928）；
 - 上板（COM17，115200 8N1）：`[I][BOOT] boot v2`，之后每秒 `[I][TICK] tick`；
 - 验收：2026-12-18 上板通过；2026-12-19 口述验收（C8T6 8 MHz→72 MHz 时钟链、APB1 36 MHz、TIM4 1 ms、`BSP_UART_1→huart1`、F1/F4 驱动差异）。
 
@@ -117,7 +117,7 @@ if (bsp_log_write(BSP_LOG_INFO, "BOOT", "boot v2 <board>") != BSP_OK) { Error_Ha
 - 外设：USART6（UART1）、USART1 + DMA（UART2）、TIM6、CAN1/CAN2、I2C2、SPI2、NVIC、DMA2 Stream2/7；
 - 驱动：`BSP/Driver/stm32f4xx/` 下 tick / uart / can / i2c / spi 五个文件，全部实现接口；
 - 应用：`Applications/app_main.c` 的 `app_init/app_loop`、表驱动任务；OLED / GM6020 / UART2 DMA / SPI 演示；
-- 构建：Keil ARMCLANG V6.24 **0 Error / 0 Warning**（Code=27660，RO=1436，RW=128，ZI=3168；镜像 29,224 B，`-Oz` + MicroLIB）；
+- 构建：Keil ARMCLANG V6.24 **0 Error / 0 Warning**（Code=27728，RO=1436，RW=128，ZI=3168；镜像 29,292 B，`-Oz` + MicroLIB）；
 - 上板验收记录：UART1 boot/tick（2026-12-19 13:20）、CAN1 + GM6020（2026-12-19 20:47 起）、I2C OLED（2026-12-20 14:21）、UART2 IT/DMA（2026-12-20 15:14）、Applications 主循环（2026-12-20 15:28）、SPI2 回环（2026-12-20 通过）；详见 [testing.md](testing.md)；
 - SPI：编译通过，回环演示（阻塞 / 中断）上板测试通过；纯跳线回环，无需外接 SPI 从机（U17 pin5–pin7）。
 

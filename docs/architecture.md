@@ -53,7 +53,7 @@ flowchart TB
     MOD --> IF
     IF --> DRV
     DRV --> HAL
-    T["Tests/host（PC gcc）<br/>112 项断言"] -.-> IF
+    T["Tests/host（PC gcc）<br/>120 项断言"] -.-> IF
 ```
 
 **依赖规则**：只允许向下调用。`Applications` 可直接调用 `Modules` 和 `BSP-Interface`；`Modules` 只依赖 `BSP-Interface`；`BSP-Interface` 是纯头文件合约，没有 HAL 依赖；`BSP-Driver` 是唯一调用 HAL 的层；`project/*/Core` 里的 CubeMX 生成代码属于板级胶水（Port/工程配置），不在业务层内。
@@ -78,7 +78,7 @@ Get-ChildItem BSP\Interface,Modules,Applications -Recurse -File -Include *.c,*.h
 | `Modules/` | `mod_gm6020`（总线侧）、`mod_gm6020_proto`（纯协议）、`mod_oled`（SSD1306 I2C） | 设备/模块层；只依赖 BSP 接口 |
 | `project/cboard/` | CubeMX + Keil 工程（`Core/`、`Drivers/`、`MDK-ARM/cboard.uvprojx`、`cboard.ioc`） | 完整外设：USART1/6、TIM6、CAN1/2、I2C2、SPI2、DMA；`-Oz`、`-DMOD_OLED_COL_OFFSET` 未定义 |
 | `project/c8t6/` | CubeMX + Keil 工程（STM32F103C8T6） | 最小链路：USART1、TIM4 1 ms；main 自测 boot/tick |
-| `Tests/host/` | `build.ps1` + 6 个 PC 单测（含 `bsp_check` CRC 与 GM6020 模块校验） | `gcc -std=c99 -Wall -Wextra -Werror -pedantic` |
+| `Tests/host/` | `build.ps1` + 7 个 PC 单测（含 `bsp_check` CRC、GM6020 模块校验、旧 MSVCRT 截断回归） | `gcc -std=c99 -Wall -Wextra -Werror -pedantic` |
 | `docs/` | 本目录：架构、接口、移植、测试、硬件、ADR、自检报告、提交检查表 | 见 [README.md](README.md) |
 | `ai-sessions/` | AI 使用过程概述（按阶段记录解决/学习内容、产出与验证） | 考核提交物；见 [ai-sessions/README.md](../ai-sessions/README.md) |
 
@@ -129,7 +129,7 @@ Reset → main()
 | 路径 | 中断上下文做什么 | 主循环做什么 | 保护方式 |
 |---|---|---|---|
 | UART2（USART1）DMA 回显 | HAL 完成回调 → BSP 回调 → 把收到的字节写入 64 B FIFO、启动下一字节 TX DMA | 每秒打印 `rx/tx/drop` 计数 | 忙标志 + `volatile` 计数 + 单生产者/单消费者 FIFO；ISR 不调用 `bsp_log` |
-| CAN1 + GM6020 | RX0 中断取空 FIFO0 → BSP 分发 → 模块校验帧型 / DLC / 数据后只写最新反馈帧，畸形帧计入拒绝计数 | 每 200 ms 读快照并打印，拒绝计数变化时打印 | seqlock（序号）保证主循环读到完整一帧；未收到时 `get_feedback` 返回 `BSP_ERR_STATE`；协议函数校验失败返回 `BSP_ERR_CHECK`，回调侧计入拒绝计数 |
+| CAN1 + GM6020 | RX0 中断取空 FIFO0 → BSP 分发 → 模块校验帧型 / DLC / 数据后只写最新反馈帧，畸形帧计入拒绝计数 | 每 200 ms 读快照并打印，拒绝计数变化时打印 | seqlock：先读序号，奇数重试；偶数读快照后再读序号，相等才返回；未收到时 `get_feedback` 返回 `BSP_ERR_STATE`；协议函数校验失败返回 `BSP_ERR_CHECK`，回调侧计入拒绝计数 |
 | I2C OLED | IT 传输完成/错误回调 → BSP 通知调用方 | 渲染 framebuffer → 阻塞 `mod_oled_flush` | 每端口 `busy` 状态；重复发起返回 `BSP_ERR_BUSY` |
 | SPI loopback | SPI2 IRQ → HAL 回调 → BSP 清 busy、调用户回调（回调里拉高 CS） | 每 1 s 交替发起阻塞 / 中断传输 8 字节数据 + 2 字节 CRC16，用 `bsp_check_crc16` 校验 | 每端口 `busy`；缓冲为静态数组；回调上下文不允许阻塞；校验失败返回 `BSP_ERR_CHECK` |
 | tick | TIM 更新中断累加 `s_tick_ms`（`volatile`） | `bsp_tick_ms()` 读取 | 32 位自然回绕；时间比较用 `(now - start) >= ms` |
@@ -165,6 +165,7 @@ Reset → main()
 - 输出格式 `[E|W|I|D][TAG] 内容\r\n`，128 B 静态缓冲，超长截断并保证 NUL 结尾；
 - sink 的错误原样返回；被过滤的消息返回 `BSP_OK`；
 - `bsp_log_set_level()` 对非法级别返回 `BSP_ERR_PARAM`；应用层 `APP_LOG()` 检查每次 `bsp_log_write()` 的返回值，失败累计到 `app_log_errors()`，`app_task_tick` 发现计数变化时打印 `[W][LOG] write failures=N`；C8T6 最小 main 对日志失败调用 `Error_Handler()`；
+- 截断：兼容旧 MSVCRT / MinGW 的 `snprintf` / `vsnprintf` 在截断时返回 -1（D-039）：只要确实写满剩余缓冲就继续发送截断文本，仍保证 NUL 结尾；空输出 / 未写满且返回负数才判为 `BSP_ERR_IO`；
 - **限制**：`bsp_log_write()` 使用静态格式化缓冲，不可在 ISR 中与主循环同时调用（见头文件注释）；当前日志调用都在主循环。
 
 数据校验链（`BSP_ERR_CHECK`）：
@@ -222,11 +223,11 @@ Reset → main()
 
 | 工程 | 编译器 | 结果 | 体积（Code / RO / RW / ZI） | 备注 |
 |---|---|---|---|---|
-| C 板 | Keil ARMCLANG V6.24 | 0 Error / 0 Warning | 27660 / 1436 / 128 / 3168 B | 镜像 29,224 B < 32,768 B；`-Oz` + MicroLIB（`useUlib=1`） |
-| C8T6 | Keil ARMCLANG V6.24 | 0 Error / 0 Warning | 12804 / 868 / 16 / 1928 B | 最小移植工程，标准 C 库 |
-| host | gcc（C99 严格选项） | 6 个测试全过 | — | 112 项断言（9 + 9 + 28 + 28 + 20 + 18） |
+| C 板 | Keil ARMCLANG V6.24 | 0 Error / 0 Warning | 27728 / 1436 / 128 / 3168 B | 镜像 29,292 B < 32,768 B；`-Oz` + MicroLIB（`useUlib=1`） |
+| C8T6 | Keil ARMCLANG V6.24 | 0 Error / 0 Warning | 12868 / 868 / 16 / 1928 B | 最小移植工程，标准 C 库 |
+| host | gcc（C99 严格选项） | 7 个测试全过 | — | 120 项断言（9 + 9 + 28 + 8 + 28 + 20 + 18） |
 
-> C 板使用 Keil MDK-Lite 评估版时受 32 KB 链接限制：此前为把 UART DMA 和 SPI 放进去，C 选项由 `-Os` 调为 `-Oz`，并放弃 SPI DMA（D-035）。本次加入 `BSP_ERR_CHECK` / CRC 校验 / 返回值检查后标准 C 库链接为 33,304 B 超限，改用 Keil **MicroLIB**（`useUlib=1`）后为 29,224 B；SPI DMA 仍未实现（详见 [testing.md](testing.md) 问题记录与 [decisions.md](decisions.md) D-038）。
+> C 板使用 Keil MDK-Lite 评估版时受 32 KB 链接限制：此前为把 UART DMA 和 SPI 放进去，C 选项由 `-Os` 调为 `-Oz`，并放弃 SPI DMA（D-035）。加入 `BSP_ERR_CHECK` / CRC 校验 / 返回值检查后标准 C 库链接为 33,304 B 超限，改用 Keil **MicroLIB**（`useUlib=1`）后为 29,224 B；D-039 复测修复后为 29,292 B；SPI DMA 仍未实现（详见 [testing.md](testing.md) 问题记录与 [decisions.md](decisions.md) D-038 / D-039）。
 
 ## 8. 设计取舍摘要
 
@@ -247,10 +248,10 @@ Reset → main()
 
 1. **Port 层未独立成目录**：逻辑端口到句柄的映射（`handle_of`）在 Driver 内，引脚/时钟/中断在 CubeMX MSP 中；答辩时需要能讲清这一层。后续可抽 `BSP/Port/`。
 2. **F1 只做最小移植**：C8T6 只有 `bsp_tick` 与 `bsp_uart`（阻塞）；CAN/I2C/SPI 未在 F1 实现。考核只要求最小移植（串口 + 定时器），已满足。
-3. **SPI 无 DMA**：当前 SPI 支持阻塞 + 中断；本轮未实现 DMA。此前受 32 KB 限制去掉；改用 MicroLIB 后镜像 29,224 B，已有约 3.5 KB 余量，后续可按需按 UART 的 `_dma` 模式补。
+3. **SPI 无 DMA**：当前 SPI 支持阻塞 + 中断；本轮未实现 DMA。此前受 32 KB 限制去掉；改用 MicroLIB 后镜像 29,292 B，已有约 3,476 B 余量，后续可按需按 UART 的 `_dma` 模式补。
 4. **`cboard.ioc` 未完全同步**：USART1 的 DMA 仍手写在 `usart.c`；SPI2 已进 ioc（不含 DMA）；不要直接 CubeMX 重新生成，否则会丢手写配置与 Keil 文件。
 5. **日志阻塞**：UART1 日志仍用阻塞发送，且格式化缓冲不可 ISR 重入；当前日志都在主循环，满足现状。
-6. **大小余量**：C 板镜像 29,224 B（MicroLIB + `-Oz`），约 3,544 B 余量；MicroLIB 切换后的日志格式化输出需要上板复核。
+6. **大小余量**：C 板镜像 29,292 B（MicroLIB + `-Oz`），约 3,476 B 余量；MicroLIB 切换后的日志格式化输出需要上板复核。
 7. **无 HIL 自动化**：当前验证是 PC 单测 + Keil 构建 + 上板手工验收（详见 [testing.md](testing.md)）。
 8. **数据校验**：`BSP_ERR_CHECK` + `bsp_check` CRC-16 已提供；GM6020 在 Module 做帧型 / DLC / 角度 / 保留字节校验；SPI 演示在应用层做 CRC16 校验；OLED 当前没有读回 / 校验字段。带 CRC 的新设备可直接使用 `bsp_check_crc16()`。
 9. **IT/DMA 传输的软件超时**：BSP 依赖 HAL 回调完成；若总线挂死，应用层需自己的超时策略（当前 SPI 演示有 50 ms 回调超时停止 demo；UART/CAN 目前依 HAL 错误回调）。

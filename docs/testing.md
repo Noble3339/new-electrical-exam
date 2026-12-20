@@ -20,13 +20,14 @@
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-编译选项：`-std=c99 -Wall -Wextra -Werror -pedantic`。当前结果：**6 个测试套件、112 项断言全部通过**。
+编译选项：`-std=c99 -Wall -Wextra -Werror -pedantic`。当前结果：**7 个测试套件、120 项断言全部通过**。
 
 | 套件 | 断言数 | 覆盖内容 |
 |---|---|---|
 | `test_bsp_err` | 9 | `BSP_OK` 到 `BSP_ERR_CHECK` 全部字符串、未知值 `UNKNOWN` |
 | `test_bsp_check` | 9 | CRC-16/CCITT-FALSE 标准向量 `0x29B1`、空输入、NULL / 长度参数、合法帧、数据损坏与 CRC 损坏返回 `BSP_ERR_CHECK` |
 | `test_bsp_log` | 28 | 未初始化/空 sink/非法 level/空 tag/空 fmt、格式 `[I][TAG] text`、级别过滤、`NONE`、长消息截断与 NUL 结尾、sink 错误传播、重新初始化、`set_level()` 返回错误 |
+| `test_bsp_log_trunc` | 8 | 用 fake `snprintf` / `vsnprintf` 复现旧 MSVCRT / MinGW 截断返回 -1：截断消息与前缀仍发送、NUL 结尾、短消息格式不变 |
 | `test_mod_gm6020_proto` | 28 | 电压限幅、打包、反馈 ID、拆包、负数；角度 > 8191 与 DATA[7] != 0 返回 `BSP_ERR_CHECK`；空指针 |
 | `test_mod_gm6020` | 20 | 端口绑定、标准帧 / DLC / 角度 / 保留字节校验、拒绝帧计数、不相关 ID 忽略、快照读取、发送帧 ID 与参数检查 |
 | `test_mod_oled` | 18 | 初始化命令流、页/列窗口命令、`AB` 字形像素位置、清屏、flush 8 页、参数越界（page/col/NULL/端口） |
@@ -39,8 +40,8 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 
 | 工程 | 结果 | Code | RO-data | RW-data | ZI-data | 镜像 / 备注 |
 |---|---|---|---|---|---|---|
-| C 板 `project/cboard/MDK-ARM/cboard.uvprojx` | **0 Error / 0 Warning** | 27,660 B | 1,436 B | 128 B | 3,168 B | 29,224 B < 32,768 B（MDK-Lite 限制）；`-Oz` + MicroLIB（`useUlib=1`） |
-| C8T6 `project/c8t6/MDK-ARM/c8t6.uvprojx` | **0 Error / 0 Warning** | 12,804 B | 868 B | 16 B | 1,928 B | 最小移植工程；日志失败检查增加 24 B |
+| C 板 `project/cboard/MDK-ARM/cboard.uvprojx` | **0 Error / 0 Warning** | 27,728 B | 1,436 B | 128 B | 3,168 B | 29,292 B < 32,768 B（MDK-Lite 限制）；`-Oz` + MicroLIB（`useUlib=1`） |
+| C8T6 `project/c8t6/MDK-ARM/c8t6.uvprojx` | **0 Error / 0 Warning** | 12,868 B | 868 B | 16 B | 1,928 B | 最小移植工程；D-039 后 +64 B |
 
 构建历史中的体积变化（用于说明 32 KB 限制的取舍）：
 
@@ -51,7 +52,8 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 | 改 `-Oz`，仍保留 SPI DMA | `-Oz` | 33,940 B | 仍超 32 KB |
 | 去掉 SPI DMA（D-035 时） | `-Oz` | 32,560 B | 只差 208 B；0 Error / 0 Warning |
 | 本次错误码 / 校验 / 返回值检查（标准 C 库） | `-Oz` | 33,304 B | 超 32 KB，链接失败 |
-| **改用 MicroLIB（当前）** | `-Oz` + MicroLIB | **29,224 B** | 剩余约 3,544 B；0 Error / 0 Warning |
+| 改用 MicroLIB（D-038） | `-Oz` + MicroLIB | 29,224 B | 剩余约 3,544 B；0 Error / 0 Warning |
+| **可移植性与 seqlock 修复（当前，D-039）** | `-Oz` + MicroLIB | **29,292 B** | 剩余约 3,476 B；0 Error / 0 Warning |
 
 > `-Oz` + MicroLIB 是满足 MDK-Lite 32 KB 的妥协；日志只使用整数 / 字符串格式（不使用浮点格式）。有正式授权时可换回 `-O2/-O3` 并重新评估 SPI DMA。
 
@@ -113,7 +115,7 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 - 本次（D-038）演示改为 **8 字节数据 + 2 字节 CRC16**（共 10 字节），模式 0、1.3125 MHz（42 MHz ÷ 32）；
   期望日志（短接 U17 pin5 MOSI – pin7 MISO 后）：`[I][SPI] blocking loopback PASS (CRC16 ok)` 与 `[I][SPI] IT loopback PASS (CRC16 ok)` 交替；
   未短接时：`[W][SPI] ... loopback CHECK failed rx[0]=0x.. (short PB14-PB15)`，并每秒重试。
-- 验证状态：Keil 0/0（镜像 29,224 B）；host 单测通过；**新 CRC 帧尚未上板复核**。未留存具体日志截图。
+- 验证状态：Keil 0/0（镜像 29,292 B）；host 单测通过；**新 CRC 帧尚未上板复核**。未留存具体日志截图。
 
 ### 4.9 代码自检（2026-12-20 15:37）
 
@@ -126,10 +128,21 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 
 - 改动：`BSP_ERR_CHECK`；`bsp_check` CRC-16 通用校验；GM6020 帧 / 字段校验与拒绝计数；应用层日志返回值计数、
   OLED / UART2 / SPI 返回值检查、`app_init` 错误码透传；CAN / I2C / SPI 的 deinit 与 re-init 返回值检查；SPI 回环改为 CRC16 帧。
-- 验证：C 板 Keil 0/0（镜像 29,224 B，MicroLIB）；C8T6 Keil 0/0（Code=12,804）；host 6 个套件、112 项断言全过。
+- 验证：C 板 Keil 0/0（镜像 29,292 B，MicroLIB）；C8T6 Keil 0/0（Code=12,868）；host 7 个套件、120 项断言全过。
 - 未验证：本轮没有上板；MicroLIB 下的日志输出、SPI 10 字节 CRC 帧、GM6020 结构校验后的正常反馈需开发者上板复核。
 - 数据校验失败路径已由 host 单测覆盖：CRC 不匹配、GM6020 角度越界、保留字节非 0、扩展帧 / 远程帧 / DLC 错误均返回
   `BSP_ERR_CHECK` 或计入拒绝计数。
+
+### 4.11 可移植性与 seqlock 修复（2026-12-20，D-039）
+
+- Host 复测：MinGW GCC 8.1.0 下 `test_bsp_log` 的 “long message still sent” 失败。根因是旧 MSVCRT / MinGW 的
+  `vsnprintf` 在截断时返回 -1，而 `bsp_log.c` 把任何负返回值当成 `BSP_ERR_IO`；同一问题也覆盖前缀 `snprintf` 截断。
+- 修复：`bsp_log.c` 强制保证 NUL 结尾；`vsnprintf` 返回负数时，若缓冲区已写满则按截断处理并继续发送，
+  只有未写满 / 空输出才返回 `BSP_ERR_IO`；前缀 `snprintf` 同样保留截断输出。新增 `test_bsp_log_trunc`（fake formatter）回归。
+- 并发修复：`mod_gm6020_get_feedback()` 原 seqlock 在第一次读到奇数序号时 `continue` 跳到 `while (s1 != s2)`，
+  此时 `s2` 尚未赋值（未定义行为）；改为 `for (;;)`，奇数序号先重试，读快照并取得 `s2` 后才比较。
+- 验证：host 7 个套件、120 项断言全过（本机 GCC 16.2.0）；C 板 Keil 0/0（镜像 29,292 B）；C8T6 Keil 0/0（Code=12,868）。
+  MinGW 8.1.0 的截断行为由 fake formatter 覆盖，建议在对应环境重跑确认。
 
 ## 5. 问题记录与修复
 
@@ -151,6 +164,7 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 | 14 | 日志 sink 失败在应用层被忽略 | 多数 `bsp_log_write` 调用以 `(void)` 丢弃返回值 | D-038：应用层 `APP_LOG` 检查返回值并累计到 `app_log_errors()`；C8T6 main 日志失败调用 `Error_Handler()`；日志失败不影响控制 | code-review / D-038 |
 | 15 | 新增错误码 / 校验 / 返回值检查后 C 板镜像 33,304 B 超限 | MDK-Lite 32 KB 链接限制；标准 C 库 printf 体积大 | C 板 Keil 改用 MicroLIB（`useUlib=1`），保留 `-Oz` → 29,224 B，0/0 | D-038；第 3 节 |
 | 16 | 评审：数据校验失败无专门错误码 / 校验链，部分 deinit 与日志返回值被忽略 | 只有 PARAM/STATE/TIMEOUT/BUSY/IO/NODEV；部分 HAL DeInit / Stop / Deactivate 与 `bsp_log_write` 返回值未检查 | 增加 `BSP_ERR_CHECK`；新增 `bsp_check` CRC-16；GM6020 帧 / 字段校验；SPI 回环 CRC16；应用层日志失败计数；反初始化返回值全部检查 | D-038；第 4.10 节；`test_bsp_check` / `test_mod_gm6020` |
+| 17 | MinGW GCC 8.1.0 下 `test_bsp_log` 长消息测试失败；Review 同时指出 GM6020 seqlock 读取 UB | 旧 MSVCRT `vsnprintf` 截断返回 -1 被当作 IO；`continue` 跳到 `while` 条件时 `s2` 未赋值 | 负返回且缓冲写满时按截断继续发送并强制 NUL；seqlock 改为 `for (;;)`，先判奇数再读快照，`s2` 赋值后才比较；新增 `test_bsp_log_trunc` | D-039；第 4.11 节 |
 
 ## 6. 关键参数与数据的复现方式
 
@@ -168,6 +182,7 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 ## 7. 未完成 / 后续验证
 
 - [ ] 上板复核 D-038 改动：MicroLIB 日志输出、SPI 10 字节 CRC 帧、GM6020 结构校验后的正常反馈；
+- [ ] 在 MinGW GCC 8.1.0 环境重跑 host 测试，确认 D-039 修复（本机用 fake formatter 覆盖该行为）；
 - [ ] SPI DMA：本轮未实现；改用 MicroLIB 后已有约 3.5 KB 余量，可按 UART 的 `_dma` 接口补，并验证 DMA 缓冲生命周期；
 - [ ] CAN2 单独总线验收（驱动与工程已配置；本次只用 CAN1 完成 GM6020 验收）；
 - [ ] UART2 高速/大块 DMA 压测（当前是 1 字节回显演示，FIFO 64 B）；
