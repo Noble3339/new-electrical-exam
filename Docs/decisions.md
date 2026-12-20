@@ -478,6 +478,32 @@
 - **上板验收通过（开发者，2026-12-20 14:21）：0.96 寸 IIC OLED 上板成功，屏幕显示正常 →
   I2C / OLED 验收通过**。
 
+## D-030 UART 第二种方式：UART2 / USART1 中断收发（2026-12-20，开发者定用 UART2）
+
+- 背景：考核要求 3 每个外设至少两种方式；UART 第一版只有阻塞发送（D-005）。
+  开发者接上第二只 USB-TTL，决定用 C 板 **UART2** 做第二种方式（先做中断 IT，DMA 后续可选），
+  UART1 / USART6 继续做日志口，互不干扰。
+- 硬件（原理图核对）：C 板丝印 UART2（4-pin 1.25 mm，J30）→ MCU **USART1**：
+  **PA9 = USART1_TX（J30 pin2）**、**PB7 = USART1_RX（J30 pin1）**；
+  J30 pin3 = GND、pin4 = VCC_5V。接法：板 J30 pin2(TX) → 适配器 RX、板 pin1(RX) → 适配器 TX、GND 共地；
+  3.3 V 适配器不要接 pin4 的 5 V。与 CAN2（PB5/PB6）、I2C2（PF0/PF1）无冲突。
+- 接口（`BSP/Interface/bsp_uart.h`）：
+  - 端口枚举加 `BSP_UART_2`（逻辑口；C 板 `BSP_UART_1 → huart6`、`BSP_UART_2 → huart1`）。
+  - 追加（不改旧签名）：`bsp_uart_receive`（阻塞收）、`bsp_uart_send_it`、`bsp_uart_receive_it`；
+    回调 `bsp_uart_done_cb_t(port, bsp_err_e)` 在中断上下文调用；缓冲在回调前必须有效。
+  - 驱动（`bsp_uart_f4.c`）：每端口 tx_busy / rx_busy / 两个回调；`HAL_UART_TxCpltCallback` /
+    `RxCpltCallback` / `ErrorCallback` 按句柄分发到对应端口；IT 期间重复发起返回 `BSP_ERR_BUSY`。
+- 工程：`usart.c / usart.h` 加 `huart1`、`MX_USART1_UART_Init` 与 MSP（PA9 / PB7 AF7、USART1 时钟、NVIC=5）；
+  `stm32f4xx_it.c / .h` 加 `USART1_IRQHandler`；main 调 `MX_USART1_UART_Init`；`cboard.ioc` 加 USART1 + PA9 / PB7。
+- 演示（`main.c`）：`uart2_demo_init` → 115200，阻塞发一条 `[UART2] USART1 IT echo ready...` banner；
+  启动 1 字节 `bsp_uart_receive_it`；RX 回调写入 64 B FIFO，TX 空闲时用 `bsp_uart_send_it` 逐字节回显；
+  每秒有变化时在日志口打 `[I][UART] uart2 rx=.. tx=.. drop=..`。OLED / CAN 逻辑不变。
+- 编译：Keil ARMCLANG V6.24 全量重建 **0 Error / 0 Warning**（Code=30282，RO=1946，RW=16，ZI=3464）；
+  PC host tests 全过。代码 commit `afe0bb6`。
+- 待开发者：第二只 USB-TTL 接 J30（见上），第二个 COM 口 115200 8N1；RST 后应看到 UART2 banner；
+  键入字符应原样回显，同时日志口出现 `[I][UART] uart2 rx=.. tx=.. drop=0`；回传结果。
+- 若 UART2 无输出：查 COM 口 / 波特率 / 共地 / TX-RX 是否交叉（板 TX → 适配器 RX）；5 V 脚不要接。
+
 ## 待定（按顺序）
 
 - **FreeRTOS（暂缓）**：2026-12-19 学长建议先不用 RTOS，先完成裸机版；尝试的 F1/F2 保留在分支
