@@ -504,6 +504,26 @@
   键入字符应原样回显，同时日志口出现 `[I][UART] uart2 rx=.. tx=.. drop=0`；回传结果。
 - 若 UART2 无输出：查 COM 口 / 波特率 / 共地 / TX-RX 是否交叉（板 TX → 适配器 RX）；5 V 脚不要接。
 
+## D-031 UART 加 DMA：UART2 回显改 DMA 收发（2026-12-20，学长要求）
+
+- 触发：学长观摩后认为「阻塞太简单」，要求把阻塞换成 DMA。
+- 决定：UART BSP 追加 `bsp_uart_send_dma` / `bsp_uart_receive_dma`（与 `_it` 同类回调，共享忙标志与回调槽）；
+  **UART2 / USART1 的回显演示改为全 DMA**：banner 用 DMA 发 → 完成回调里启动 1 字节 DMA 收；
+  收到后入 64 B FIFO → DMA 逐字节回显；重收也用 DMA。UART1 / USART6 的日志仍保留阻塞
+  （日志本身适合阻塞，且要避免与 DMA 缓冲争用；如果学长要求日志也 DMA，再加发送队列）。
+  UART 现在三种方式都有：阻塞 / 中断 / DMA。
+- 驱动：`HAL_UART_Transmit_DMA` / `HAL_UART_Receive_DMA`；DMA 与 IT 共用
+  `HAL_UART_TxCpltCallback` / `RxCpltCallback` / `ErrorCallback`；`bsp_uart_f4.c` 的 busy / cb 表按端口管理。
+- 工程：`usart.c / usart.h` 加 `hdma_usart1_rx`（DMA2 Stream2 Ch4）/ `hdma_usart1_tx`（DMA2 Stream7 Ch4）、
+  DMA2 时钟、`__HAL_LINKDMA`、DMA2 Stream2 / Stream7 NVIC（优先级 5）；`stm32f4xx_it.c / .h` 加两个 DMA IRQ 入口。
+  `cboard.ioc` 暂未同步 DMA（DMA 配置手写在 `usart.c`；重新生成前要补）。
+- 体积：加 DMA 后镜像超过 Keil MDK-Lite 32 KB 限制（32882 B）→ Keil C 选项 MiscControls 加 `-Os`；
+  重建 **0 Error / 0 Warning**（Code=27946，RO-data=1850，RW-data=60，ZI-data=3660；
+  镜像 29856 B < 32768 B）。PC host tests 全过。代码 commit `eaf5147`。
+- 待开发者：烧录后第二个 COM 口应出现 `[UART2] USART1 DMA echo ready, type something`；键入字符原样回显；
+  日志口出现 `[I][UART] UART2 DMA echo on` 与 `uart2 rx=.. tx=.. drop=..`；回传结果。
+- 备注：`-Os` 是工程级 C 优化（评估版 32 KB 限制的妥协）；以后若有 Keil 授权可再调回 -O2 / -O3。
+
 ## 待定（按顺序）
 
 - **FreeRTOS（暂缓）**：2026-12-19 学长建议先不用 RTOS，先完成裸机版；尝试的 F1/F2 保留在分支
