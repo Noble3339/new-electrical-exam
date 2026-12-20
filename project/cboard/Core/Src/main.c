@@ -261,6 +261,104 @@ static void oled_demo_init(void)
     (void)bsp_log_write(BSP_LOG_INFO, "OLED", "SSD1306 128x64 at 0x%02X", (unsigned)addr);
     oled_demo_update(0u);
 }
+
+/* UART2 (USART1: PA9=TX, PB7=RX) interrupt echo demo: type on the second COM port. */
+#define UART2_ECHO_BUF_SIZE  64u
+
+static volatile uint8_t  s_uart2_ready;
+static uint8_t           s_uart2_rx_byte;
+static uint8_t           s_uart2_tx_byte;
+static uint8_t           s_uart2_fifo[UART2_ECHO_BUF_SIZE];
+static volatile uint8_t  s_uart2_head;
+static volatile uint8_t  s_uart2_tail;
+static volatile uint8_t  s_uart2_tx_active;
+static volatile uint32_t s_uart2_rx_count;
+static volatile uint32_t s_uart2_tx_count;
+static volatile uint32_t s_uart2_drop_count;
+
+static void uart2_tx_cb(bsp_uart_port_e port, bsp_err_e result);
+
+static void uart2_pump_tx(void)
+{
+    if (s_uart2_tx_active != 0u) { return; }
+    if (s_uart2_head == s_uart2_tail) { return; }
+
+    s_uart2_tx_byte = s_uart2_fifo[s_uart2_tail];
+    s_uart2_tail = (uint8_t)((s_uart2_tail + 1u) & (UART2_ECHO_BUF_SIZE - 1u));
+    s_uart2_tx_active = 1u;
+    if (bsp_uart_send_it(BSP_UART_2, &s_uart2_tx_byte, 1u, uart2_tx_cb) != BSP_OK) {
+        s_uart2_tx_active = 0u;
+        s_uart2_drop_count++;
+    }
+}
+
+static void uart2_tx_cb(bsp_uart_port_e port, bsp_err_e result)
+{
+    (void)port;
+    s_uart2_tx_active = 0u;
+    if (result == BSP_OK) {
+        s_uart2_tx_count++;
+    } else {
+        s_uart2_drop_count++;
+    }
+    uart2_pump_tx();
+}
+
+static void uart2_rx_cb(bsp_uart_port_e port, bsp_err_e result)
+{
+    uint8_t next;
+
+    (void)port;
+    if (result == BSP_OK) {
+        s_uart2_rx_count++;
+        next = (uint8_t)((s_uart2_head + 1u) & (UART2_ECHO_BUF_SIZE - 1u));
+        if (next != s_uart2_tail) {
+            s_uart2_fifo[s_uart2_head] = s_uart2_rx_byte;
+            s_uart2_head = next;
+            uart2_pump_tx();
+        } else {
+            s_uart2_drop_count++;
+        }
+    } else {
+        s_uart2_drop_count++;
+    }
+
+    if (bsp_uart_receive_it(BSP_UART_2, &s_uart2_rx_byte, 1u, uart2_rx_cb) != BSP_OK) {
+        s_uart2_ready = 0u;
+    }
+}
+
+static void uart2_demo_init(void)
+{
+    const bsp_uart_cfg_t cfg = { 115200u };
+    static const char banner[] = "\r\n[UART2] USART1 IT echo ready, type something\r\n";
+
+    s_uart2_ready = 0u;
+    s_uart2_head = 0u;
+    s_uart2_tail = 0u;
+    s_uart2_tx_active = 0u;
+    s_uart2_rx_count = 0u;
+    s_uart2_tx_count = 0u;
+    s_uart2_drop_count = 0u;
+
+    if (bsp_uart_init(BSP_UART_2, &cfg) != BSP_OK) {
+        (void)bsp_log_write(BSP_LOG_ERROR, "UART", "BSP_UART_2 init failed");
+        return;
+    }
+    (void)bsp_log_write(BSP_LOG_INFO, "UART", "BSP_UART_2 ready 115200 (USART1 PA9/PB7)");
+
+    if (bsp_uart_send(BSP_UART_2, (const uint8_t *)banner,
+                      (uint16_t)(sizeof(banner) - 1u), 100u) != BSP_OK) {
+        (void)bsp_log_write(BSP_LOG_WARN, "UART", "UART2 banner send failed");
+    }
+
+    if (bsp_uart_receive_it(BSP_UART_2, &s_uart2_rx_byte, 1u, uart2_rx_cb) != BSP_OK) {
+        (void)bsp_log_write(BSP_LOG_ERROR, "UART", "UART2 receive_it failed");
+        return;
+    }
+    s_uart2_ready = 1u;
+    (void)bsp_log_write(BSP_LOG_INFO, "UART", "UART2 IT echo on");
+}
 /* USER CODE END 0 */
 
 /**
@@ -292,6 +390,7 @@ int main(void)
 
   /* Initialize all configured peripherals */
   MX_GPIO_Init();
+  MX_USART1_UART_Init();
   MX_USART6_UART_Init();
   MX_TIM6_Init();
   MX_CAN1_Init();
@@ -321,6 +420,7 @@ int main(void)
     }
 
     oled_demo_init();
+    uart2_demo_init();
   }
   /* USER CODE END 2 */
 
@@ -373,6 +473,29 @@ int main(void)
         last_oled_ms = now_ms;
         oled_seconds++;
         oled_demo_update(oled_seconds);
+      }
+    }
+    if (s_uart2_ready != 0u) {
+      static uint32_t last_uart_ms;
+      static uint32_t last_rx;
+      static uint32_t last_tx;
+      static uint32_t last_drop;
+      uint32_t now_ms = bsp_tick_ms();
+
+      if ((now_ms - last_uart_ms) >= 1000u) {
+        uint32_t rx = s_uart2_rx_count;
+        uint32_t tx = s_uart2_tx_count;
+        uint32_t drop = s_uart2_drop_count;
+
+        last_uart_ms = now_ms;
+        if (rx != last_rx || tx != last_tx || drop != last_drop) {
+          last_rx = rx;
+          last_tx = tx;
+          last_drop = drop;
+          (void)bsp_log_write(BSP_LOG_INFO, "UART", "uart2 rx=%lu tx=%lu drop=%lu",
+                              (unsigned long)rx, (unsigned long)tx,
+                              (unsigned long)drop);
+        }
       }
     }
 #if MOTOR_TEST_ENABLE
