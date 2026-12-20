@@ -2,6 +2,9 @@
 
 > 决定人：开发者 ｜ 记录：AI 助手
 > 原则：架构、接口、验收由开发者决定；AI 提供思路、选项、检验办法，并负责实现。
+>
+> 注：2026-12-20 修订版考核改为 GitHub Issue + `docs/` + `ai-sessions/`，不再要求视频/邮箱提交（见 D-034）；
+> 早期记录中的“四件套 / 视频 / 邮箱”属于历史方案，以修订版及之后记录为准。
 
 ## D-001 分层：六层（2026-12-18，开发者定）
 
@@ -153,7 +156,7 @@
 
 ## D-014 C 板最小移植上板验收通过（2026-12-19，开发者确认）
 
-- 开发者重烧 `1c4027d` 后确认串口正常：`[I][BOOT] boot v2 cboard`，之后每秒 `[I][TICK] tick`。
+- 开发者重烧 `7934e44` 后确认串口正常：`[I][BOOT] boot v2 cboard`，之后每秒 `[I][TICK] tick`。
 - 验收项：USART6（壳丝印 UART1，PG14/PG9）115200 8N1；TIM6 1 ms；`BSP_UART_1` → `huart6`；
   接口 / BSP 驱动未改；Keil 0 Error / 0 Warning。
 - 下一步：C2/C3 四题口述验收 → 主线下一模块（FreeRTOS / CAN / I2C 等）。
@@ -410,7 +413,7 @@
     `done, zero held`；`[I][GM6020] id=0x205 ... n=` 持续增长，脉冲期间 `spd/cur` 有变化；
     若电机不动但反馈正常，下一步再试 3000（3 V），不要直接上大电压。
 - 编译：Keil ARMCLANG V6.24 全量重建 **0 Error / 0 Warning**（Code=18274，RO=1206，RW=16，ZI=2160）；
-  PC host tests 全通过。代码 commit `65f1f7a`。
+  PC host tests 全通过。代码 commit `494e368`。
 - 待开发者：烧录 + 固定电机 + 24 V，回传 TEST / GM6020 日志（或截图）与电机是否动作。
 - 上板结果（开发者，2026-12-19 21:01，COM17 截图）：
   - 截图含两次启动：上半段是上一次启动的尾部（`pulse 1/3 ON` 后复位），下半段是重启后的前 1 次脉冲。
@@ -424,7 +427,7 @@
 - 开发者观察：**每次 RST 电机都会挪一下然后停止**。原因：测试代码仍在 main 中，每次复位都会重跑
   （1 s 零电压 → 3 次 1 V 脉冲 → 保持 0），属测试固件的预期行为，不是 CAN 异常。
   处理：测试通过后默认关闭（`MOTOR_TEST_ENABLE 0`，代码保留在 main 内，改 1 可重跑），
-  避免后续 I2C 等工作时每次复位都推一下电机；commit `8cd714a`。
+  避免后续 I2C 等工作时每次复位都推一下电机；commit `5806bcc`。
   关闭态 Keil **0 Error / 0 Warning**（Code=17018，RO=1062，RW=16，ZI=2144）；
   打开态（临时改 1）也 0/0（Code=18274）。
   - 待确认：烧录关闭态后按 RST，电机应不再动；若仍动，说明另有原因（ESC / 复位引脚状态）再查。
@@ -499,7 +502,7 @@
   启动 1 字节 `bsp_uart_receive_it`；RX 回调写入 64 B FIFO，TX 空闲时用 `bsp_uart_send_it` 逐字节回显；
   每秒有变化时在日志口打 `[I][UART] uart2 rx=.. tx=.. drop=..`。OLED / CAN 逻辑不变。
 - 编译：Keil ARMCLANG V6.24 全量重建 **0 Error / 0 Warning**（Code=30282，RO=1946，RW=16，ZI=3464）；
-  PC host tests 全过。代码 commit `afe0bb6`。
+  PC host tests 全过。代码 commit `2b3e227`。
 - 待开发者：第二只 USB-TTL 接 J30（见上），第二个 COM 口 115200 8N1；RST 后应看到 UART2 banner；
   键入字符应原样回显，同时日志口出现 `[I][UART] uart2 rx=.. tx=.. drop=0`；回传结果。
 - 若 UART2 无输出：查 COM 口 / 波特率 / 共地 / TX-RX 是否交叉（板 TX → 适配器 RX）；5 V 脚不要接。
@@ -519,7 +522,7 @@
   `cboard.ioc` 暂未同步 DMA（DMA 配置手写在 `usart.c`；重新生成前要补）。
 - 体积：加 DMA 后镜像超过 Keil MDK-Lite 32 KB 限制（32882 B）→ Keil C 选项 MiscControls 加 `-Os`；
   重建 **0 Error / 0 Warning**（Code=27946，RO-data=1850，RW-data=60，ZI-data=3660；
-  镜像 29856 B < 32768 B）。PC host tests 全过。代码 commit `eaf5147`。
+  镜像 29856 B < 32768 B）。PC host tests 全过。代码 commit `35ae4a6`。
 - 待开发者：烧录后第二个 COM 口应出现 `[UART2] USART1 DMA echo ready, type something`；键入字符原样回显；
   日志口出现 `[I][UART] UART2 DMA echo on` 与 `uart2 rx=.. tx=.. drop=..`；回传结果。
 - 备注：`-Os` 是工程级 C 优化（评估版 32 KB 限制的妥协）；以后若有 Keil 授权可再调回 -O2 / -O3。
@@ -562,7 +565,7 @@
   - 裸机调度逐任务采样 tick，长任务不再整体后移后续任务；
   - `bsp_log` 拒绝负 level（无符号比较）并注明静态缓冲不可 ISR 重入。
 - 命名规范确认：BSP `bsp_*`（Driver `bsp_*_f1/f4.c`）、Modules `mod_*`、Applications `app_*`、测试 `test_*`。
-- 详细报告：`Docs/code-review-2026-12-20.md`。
+- 详细报告：`docs/code-review-2026-12-20.md`。
 - 遗留（详见报告）：Port 层未独立成目录、`cboard.ioc` 的 DMA 未同步、F1 仅最小移植、UART1 日志仍阻塞、
   `-Os` 妥协、FreeRTOS 暂缓、开发文档/视频未成稿、无 HIL 自动化。
 
@@ -582,9 +585,7 @@
     「考核提交」模板，填姓名、仓库链接、最终 commit SHA、完成内容；截止 2027-02-21 23:59
     （以 Issue 创建时间为准）；私有仓库需邀请 `olzjweu-design` 为 Collaborator。
 - 任务 02：基础 2 的传感器改为 **BMI088**（原 MPU6050）；仍不启动，只打任务 01。
-- 待做（下一次）：SPI BSP（至少两种方式）+ 验证；`Docs/` → `docs/`、AI Session 放根目录 `ai-sessions/`；
-  补齐架构图 / 目录说明 / 接口说明 / 移植步骤 / 测试报告；导出完整 AI Session 并脱敏；
-  建 GitHub 远程并按 Issue 模板提交。
+- 后续：SPI BSP 与文档 / AI 使用记录整理见 D-035 ~ D-037；仍待 GitHub 远程与 Issue 提交。
 
 ## D-035 SPI BSP（2026-12-20）
 
@@ -603,7 +604,26 @@
 - 构建：C 板 Keil 0/0（Code=30490，RO=1942，RW=128，ZI=3752；镜像 32560 B）；C8T6 Keil 0/0
   （Code=12780，未动）；host tests 全过；C 选项由 `-Os` 改为 `-Oz`。
 - 演示：`app_task_spi` 每 1 s 交替阻塞 / 中断回环，短接 PB14–PB15 后从 WARN mismatch 变 PASS。
-- 待开发者上板验收（见 Session 2026-12-20 最后一条）；验收后再做目录整理与文档成稿。
+- 上板结果：SPI 回环测试通过（2026-12-20，开发者确认；阻塞 / 中断交替演示正常）。
+
+## D-036 文档与 AI 使用记录整理（2026-12-20）
+
+- 触发：开发者按修订版继续完善交付物；要求**先审阅、暂不提交**。
+- 目录：`Docs/` → `docs/`；`Docs/ai-sessions/` → 仓库根目录 `ai-sessions/`（修订版提交结构）。
+- 文档：新增 `docs/README.md`（修订版要求逐项对照）、`architecture.md` + `architecture.svg`、
+  `interfaces.md`、`porting.md`、`testing.md`、`hardware.md`、`submission.md`；
+  `decisions.md` 与 `code-review-2026-12-20.md` 移入 `docs/`。
+- `ai-sessions/`：按提交要求只保留**按阶段的过程概述**（利用 AI 解决/学习了什么、产出与验证）；
+  只保留与考核任务相关的内容。
+- 仓库文档统一使用中性称呼（开发者 / AI 助手）。
+- 本轮不改代码；双板构建与测试数据沿用 D-033 / D-035。
+
+## D-037 提交审查与记录精简（2026-12-20）
+
+- 开发者审查意见：AI 使用记录只需要最简洁的过程概述；提交物只保留与考核任务相关的内容；
+  SPI 回环测试已通过。
+- 处理：只保留单文件 `ai-sessions/README.md`（按阶段概述）；清理仓库文档中与任务无关的内容；
+  把 SPI 状态更新为回环测试通过。
 
 
 ## 待定（按顺序）

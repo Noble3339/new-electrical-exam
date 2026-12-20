@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="900" viewBox="0 0 1100 900" font-family="Segoe UI, Microsoft YaHei, Arial, sans-serif">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#334155"/>
+    </marker>
+    <marker id="dasharrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#0f766e"/>
+    </marker>
+  </defs>
+
+  <rect x="0" y="0" width="1100" height="900" fill="#ffffff"/>
+  <text x="40" y="38" font-size="22" font-weight="700" fill="#0f172a">RM 2027 · 任务 01 Frameworks — 分层架构</text>
+  <text x="40" y="62" font-size="13" fill="#475569">逻辑端口 + 统一错误码 + 可替换日志；依赖只向下，业务代码不直接调用 HAL（2026-12-20）</text>
+
+  <!-- Application layer -->
+  <rect x="40" y="88" width="760" height="112" rx="10" fill="#dbeafe" stroke="#1d4ed8" stroke-width="2"/>
+  <text x="60" y="115" font-size="17" font-weight="700" fill="#1e3a8a">Applications（应用层）</text>
+  <text x="60" y="137" font-size="13" fill="#1e3a8a">app_init() / app_loop() · 裸机表驱动周期任务 · 只调用 Modules 与 BSP-Interface</text>
+  <rect x="60" y="150" width="160" height="34" rx="6" fill="#eff6ff" stroke="#60a5fa"/>
+  <text x="140" y="172" font-size="13" text-anchor="middle" fill="#1e3a8a">初始化顺序</text>
+  <rect x="235" y="150" width="160" height="34" rx="6" fill="#eff6ff" stroke="#60a5fa"/>
+  <text x="315" y="172" font-size="13" text-anchor="middle" fill="#1e3a8a">任务表 1 s / 200 ms</text>
+  <rect x="410" y="150" width="170" height="34" rx="6" fill="#eff6ff" stroke="#60a5fa"/>
+  <text x="495" y="172" font-size="13" text-anchor="middle" fill="#1e3a8a">OLED / UART2 / SPI</text>
+  <rect x="595" y="150" width="185" height="34" rx="6" fill="#eff6ff" stroke="#60a5fa"/>
+  <text x="687" y="172" font-size="13" text-anchor="middle" fill="#1e3a8a">GM6020 小电压测试(默认关)</text>
+
+  <!-- Modules -->
+  <rect x="40" y="232" width="760" height="104" rx="10" fill="#dcfce7" stroke="#15803d" stroke-width="2"/>
+  <text x="60" y="259" font-size="17" font-weight="700" fill="#14532d">Modules（设备 / 模块层）</text>
+  <text x="60" y="281" font-size="13" fill="#14532d">设备协议与业务无关的封装；只依赖 BSP-Interface，不直接接触 HAL</text>
+  <rect x="60" y="294" width="315" height="30" rx="6" fill="#f0fdf4" stroke="#4ade80"/>
+  <text x="217" y="315" font-size="13" text-anchor="middle" fill="#14532d">mod_gm6020 + mod_gm6020_proto（CAN 协议/反馈）</text>
+  <rect x="390" y="294" width="315" height="30" rx="6" fill="#f0fdf4" stroke="#4ade80"/>
+  <text x="547" y="315" font-size="13" text-anchor="middle" fill="#14532d">mod_oled（SSD1306 128×64 framebuffer）</text>
+
+  <!-- BSP Interface -->
+  <rect x="40" y="368" width="760" height="122" rx="10" fill="#ffedd5" stroke="#c2410c" stroke-width="2"/>
+  <text x="60" y="395" font-size="17" font-weight="700" fill="#7c2d12">BSP / Interface（硬件无关接口，合约层）</text>
+  <text x="60" y="417" font-size="13" fill="#7c2d12">所有 API 返回 bsp_err_e；逻辑端口枚举；缓冲/回调约定；不出现 HAL 头或 HAL_* 调用</text>
+  <g font-size="12" fill="#7c2d12" text-anchor="middle">
+    <rect x="56" y="434" width="95" height="34" rx="6" fill="#fff7ed" stroke="#fb923c"/>
+    <text x="103" y="456">bsp_err</text>
+    <rect x="159" y="434" width="95" height="34" rx="6" fill="#fff7ed" stroke="#fb923c"/>
+    <text x="206" y="456">bsp_log</text>
+    <rect x="262" y="434" width="95" height="34" rx="6" fill="#fff7ed" stroke="#fb923c"/>
+    <text x="309" y="456">bsp_tick</text>
+    <rect x="365" y="434" width="95" height="34" rx="6" fill="#fff7ed" stroke="#fb923c"/>
+    <text x="412" y="456">bsp_uart</text>
+    <rect x="468" y="434" width="95" height="34" rx="6" fill="#fff7ed" stroke="#fb923c"/>
+    <text x="515" y="456">bsp_can</text>
+    <rect x="571" y="434" width="95" height="34" rx="6" fill="#fff7ed" stroke="#fb923c"/>
+    <text x="618" y="456">bsp_i2c</text>
+    <rect x="674" y="434" width="95" height="34" rx="6" fill="#fff7ed" stroke="#fb923c"/>
+    <text x="721" y="456">bsp_spi</text>
+  </g>
+
+  <!-- Driver + Port -->
+  <rect x="40" y="524" width="760" height="126" rx="10" fill="#ede9fe" stroke="#6d28d9" stroke-width="2"/>
+  <text x="60" y="551" font-size="17" font-weight="700" fill="#4c1d95">BSP / Driver + Port（唯一允许出现 HAL 的地方）</text>
+  <text x="60" y="573" font-size="13" fill="#4c1d95">handle_of()：逻辑端口 → HAL 句柄；MSP 配置引脚 / 时钟 / NVIC / DMA；按 MCU 系列分目录</text>
+  <rect x="60" y="586" width="345" height="46" rx="6" fill="#f5f3ff" stroke="#a78bfa"/>
+  <text x="232" y="605" font-size="13" text-anchor="middle" fill="#4c1d95">STM32F4：bsp_tick / uart / can / i2c / spi_f4.c</text>
+  <text x="232" y="623" font-size="12" text-anchor="middle" fill="#5b21b6">C 板 F407IGH6 · 全量外设</text>
+  <rect x="420" y="586" width="345" height="46" rx="6" fill="#f5f3ff" stroke="#a78bfa"/>
+  <text x="592" y="605" font-size="13" text-anchor="middle" fill="#4c1d95">STM32F1：bsp_tick_f1.c / bsp_uart_f1.c</text>
+  <text x="592" y="623" font-size="12" text-anchor="middle" fill="#5b21b6">C8T6 · 最小移植（UART + TIM4）</text>
+
+  <!-- HAL -->
+  <rect x="40" y="686" width="760" height="92" rx="10" fill="#f3f4f6" stroke="#475569" stroke-width="2"/>
+  <text x="60" y="713" font-size="17" font-weight="700" fill="#1f2937">HAL / LL / CMSIS / CubeMX MSP</text>
+  <text x="60" y="735" font-size="12" fill="#374151">STM32F4xx/F1xx HAL、CMSIS、启动文件；CubeMX 生成的 main.c、外设初始化与中断胶水</text>
+  <text x="60" y="757" font-size="12" fill="#4b5563">project/cboard/、project/c8t6/（Keil 工程、ioc、Core、Drivers）</text>
+
+  <!-- arrows down -->
+  <line x1="420" y1="200" x2="420" y2="228" stroke="#334155" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="420" y1="336" x2="420" y2="364" stroke="#334155" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="420" y1="490" x2="420" y2="520" stroke="#334155" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="420" y1="650" x2="420" y2="682" stroke="#334155" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="430" y="224" font-size="11" fill="#475569">调用</text>
+  <text x="430" y="360" font-size="11" fill="#475569">调用</text>
+  <text x="430" y="514" font-size="11" fill="#475569">实现（接口由驱动实现）</text>
+  <text x="430" y="677" font-size="11" fill="#475569">调用 HAL</text>
+
+  <!-- Tests box -->
+  <rect x="830" y="232" width="230" height="232" rx="10" fill="#f0fdfa" stroke="#0f766e" stroke-width="2" stroke-dasharray="6 4"/>
+  <text x="848" y="260" font-size="15" font-weight="700" fill="#115e59">Tests/host（PC，gcc）</text>
+  <text x="848" y="282" font-size="12" fill="#134e4a">不依赖板子，直接验证纯逻辑</text>
+  <text x="848" y="306" font-size="12" fill="#134e4a">test_bsp_err · 8 项</text>
+  <text x="848" y="326" font-size="12" fill="#134e4a">test_bsp_log · 23 项</text>
+  <text x="848" y="346" font-size="12" fill="#134e4a">test_mod_gm6020_proto · 26 项</text>
+  <text x="848" y="366" font-size="12" fill="#134e4a">test_mod_oled · 18 项</text>
+  <text x="848" y="394" font-size="11" fill="#0f766e">共 75 项断言，全通过</text>
+  <text x="848" y="416" font-size="11" fill="#0f766e">gcc -std=c99 -Wall -Wextra</text>
+  <text x="848" y="432" font-size="11" fill="#0f766e">-Werror -pedantic</text>
+  <line x1="830" y1="360" x2="738" y2="440" stroke="#0f766e" stroke-width="1.6" stroke-dasharray="5 4" marker-end="url(#dasharrow)"/>
+  <text x="780" y="398" font-size="10" fill="#0f766e">直接包含</text>
+  <text x="780" y="412" font-size="10" fill="#0f766e">Interface/Module</text>
+
+  <!-- evidence box -->
+  <rect x="830" y="524" width="230" height="126" rx="10" fill="#fefce8" stroke="#a16207" stroke-width="2"/>
+  <text x="848" y="551" font-size="15" font-weight="700" fill="#713f12">实际证据</text>
+  <text x="848" y="574" font-size="12" fill="#713f12">C8T6：UART + TIM4 上板</text>
+  <text x="848" y="592" font-size="12" fill="#713f12">C 板：UART / CAN / I2C / SPI</text>
+  <text x="848" y="610" font-size="12" fill="#713f12">OLED / GM6020 / UART DMA</text>
+  <text x="848" y="628" font-size="12" fill="#713f12">Applications 表驱动主循环</text>
+  <text x="848" y="646" font-size="12" fill="#713f12">双板 Keil：0 Error / 0 Warning</text>
+
+  <!-- legend -->
+  <rect x="40" y="800" width="1020" height="72" rx="8" fill="#f8fafc" stroke="#cbd5e1"/>
+  <text x="60" y="826" font-size="13" font-weight="700" fill="#334155">依赖规则</text>
+  <text x="60" y="848" font-size="12" fill="#334155">Applications → Modules / BSP-Interface → BSP-Driver / Port → HAL/LL/CMSIS；Driver 只能向下调用 HAL，向上只通过回调和接口返回。</text>
+  <text x="60" y="865" font-size="12" fill="#64748b">端口映射与引脚参数见 docs/hardware.md；接口与方式适用场景见 docs/interfaces.md；移植步骤见 docs/porting.md。</text>
+</svg>
