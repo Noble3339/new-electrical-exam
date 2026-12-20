@@ -566,9 +566,29 @@
 - 遗留（详见报告）：Port 层未独立成目录、`cboard.ioc` 的 DMA 未同步、F1 仅最小移植、UART1 日志仍阻塞、
   `-Os` 妥协、FreeRTOS 暂缓、开发文档/视频未成稿、无 HIL 自动化。
 
+## D-034 考核题修订版（2026-12-20，开发者提供）
+
+- 版本：`2027赛季电控组招新考核题.pdf`（修订版，4 页）；已存
+  `..\2027赛季电控组招新考核题-修订版.pdf`。
+- 任务 01 变化：
+  - 总线从 UART / CAN / I2C 变为 **UART / USART / CAN / I2C / SPI**（新增 **SPI**）。
+  - 工程要求从 5 项变为 **4 项**：C 语言 + BSP / Module / Application 分层、外设只通过统一接口、
+    业务不直调 HAL；每外设至少两种方式并说明适用场景；统一错误码 / 日志；跨型号最小移植（串口 + 定时器）。
+    **FreeRTOS 任务划分不再是任务 01 的硬性要求**；视频也不再要求。
+  - 提交物：GitHub 仓库（完整 commit） + `docs/` 开发文档（架构图、目录说明、接口说明、移植步骤，
+    另需方案选择、关键参数、测试数据与问题记录） + `ai-sessions/` 对话记录
+    （Markdown / 文本 / 截图；提交前删除 API Key、账号密码等敏感信息）。
+  - 提交方式：push 到自己的 GitHub 仓库 → 在 `github.com/olzjweu-design/2027-OL--` 的 Issues 里选
+    「考核提交」模板，填姓名、仓库链接、最终 commit SHA、完成内容；截止 2027-02-21 23:59
+    （以 Issue 创建时间为准）；私有仓库需邀请 `olzjweu-design` 为 Collaborator。
+- 任务 02：基础 2 的传感器改为 **BMI088**（原 MPU6050）；仍不启动，只打任务 01。
+- 待做（下一次）：SPI BSP（至少两种方式）+ 验证；`Docs/` → `docs/`、AI Session 放根目录 `ai-sessions/`；
+  补齐架构图 / 目录说明 / 接口说明 / 移植步骤 / 测试报告；导出完整 AI Session 并脱敏；
+  建 GitHub 远程并按 Issue 模板提交。
+
 
 ## 待定（按顺序）
 
-- **FreeRTOS（暂缓）**：2026-12-19 学长建议先不用 RTOS，先完成裸机版；尝试的 F1/F2 保留在分支
-  `experiment/freertos-f1-f2`（未并入 main）。后续是否继续待学长/开发者确认。
+- **FreeRTOS（任务 01 已不要求）**：修订版删除了 FreeRTOS 任务划分要求；F1/F2 实验仍保留在分支
+  `experiment/freertos-f1-f2`（未并入 main），任务 02 若启动再谈。
 - 测试计划与各阶段验收。
