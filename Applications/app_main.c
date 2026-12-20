@@ -3,6 +3,7 @@
 #include "bsp_can.h"
 #include "bsp_i2c.h"
 #include "bsp_log.h"
+#include "bsp_spi.h"
 #include "bsp_tick.h"
 #include "bsp_uart.h"
 #include "mod_gm6020.h"
@@ -316,6 +317,130 @@ static void uart2_demo_init(void)
 }
 
 /* ------------------------------------------------------------------------- */
+/* SPI loopback demo: BSP_SPI_1 -> SPI2 (PB14=MISO, PB15=MOSI)               */
+/* Short U17 pin7 (MISO) to U17 pin5 (MOSI) to run the loopback test.        */
+/* ------------------------------------------------------------------------- */
+#define SPI_DEMO_LEN        8u
+#define SPI_DEMO_TIMEOUT_MS 50u
+
+static uint8_t            s_spi_ready;
+static uint8_t            s_spi_mode;      /* 0 = blocking, 1 = IT */
+static uint8_t            s_spi_async_busy;
+static volatile uint8_t   s_spi_async_done;
+static volatile bsp_err_e s_spi_async_result;
+static uint32_t           s_spi_async_start_ms;
+static const uint8_t      s_spi_tx[SPI_DEMO_LEN] = {
+    0xA5u, 0x5Au, 0x00u, 0xFFu, 0x12u, 0x34u, 0x56u, 0x78u
+};
+static uint8_t            s_spi_rx[SPI_DEMO_LEN];
+
+static void spi_done_cb(bsp_spi_port_e port, bsp_err_e result)
+{
+    (void)bsp_spi_deselect(port);
+    s_spi_async_result = result;
+    s_spi_async_done = 1u;
+}
+
+static uint8_t spi_loopback_ok(void)
+{
+    uint8_t i;
+
+    for (i = 0u; i < SPI_DEMO_LEN; i++) {
+        if (s_spi_rx[i] != s_spi_tx[i]) { return 0u; }
+    }
+    return 1u;
+}
+
+static void spi_log_result(const char *mode, bsp_err_e result)
+{
+    if (result != BSP_OK) {
+        (void)bsp_log_write(BSP_LOG_ERROR, "SPI", "%s failed: %s",
+                            mode, bsp_err_str(result));
+    } else if (spi_loopback_ok() != 0u) {
+        (void)bsp_log_write(BSP_LOG_INFO, "SPI", "%s loopback PASS (8 bytes)", mode);
+    } else {
+        (void)bsp_log_write(BSP_LOG_WARN, "SPI",
+                            "%s loopback mismatch rx[0]=0x%02X (short PB14-PB15)",
+                            mode, (unsigned)s_spi_rx[0]);
+    }
+}
+
+static void spi_demo_init(void)
+{
+    const bsp_spi_cfg_t cfg = { 1312500u, BSP_SPI_MODE_0, BSP_SPI_MSB_FIRST };
+
+    s_spi_ready = 0u;
+    s_spi_mode = 0u;
+    s_spi_async_busy = 0u;
+    s_spi_async_done = 0u;
+    if (bsp_spi_init(BSP_SPI_1, &cfg) != BSP_OK) {
+        (void)bsp_log_write(BSP_LOG_ERROR, "SPI", "BSP_SPI_1 init failed");
+        return;
+    }
+    s_spi_ready = 1u;
+    (void)bsp_log_write(BSP_LOG_INFO, "SPI",
+                        "BSP_SPI_1 ready mode0 1.3125MHz (PB13 SCK PB14 MISO PB15 MOSI PB12 CS)");
+}
+
+static void app_task_spi(void)
+{
+    uint32_t    now_ms = bsp_tick_ms();
+    const char *mode_name;
+    bsp_err_e   ret;
+    uint8_t     i;
+
+    if (s_spi_ready == 0u) { return; }
+
+    if (s_spi_async_busy != 0u) {
+        if (s_spi_async_done == 0u) {
+            if ((now_ms - s_spi_async_start_ms) >= SPI_DEMO_TIMEOUT_MS) {
+                (void)bsp_spi_deselect(BSP_SPI_1);
+                (void)bsp_log_write(BSP_LOG_ERROR, "SPI", "callback timeout, demo stopped");
+                s_spi_async_busy = 0u;
+                s_spi_ready = 0u;
+            }
+            return;
+        }
+        s_spi_async_busy = 0u;
+        s_spi_async_done = 0u;
+        mode_name = "IT";
+        spi_log_result(mode_name, s_spi_async_result);
+        s_spi_mode = (uint8_t)((s_spi_mode + 1u) % 2u);
+        return;
+    }
+
+    for (i = 0u; i < SPI_DEMO_LEN; i++) { s_spi_rx[i] = 0u; }
+    if (bsp_spi_select(BSP_SPI_1) != BSP_OK) {
+        (void)bsp_log_write(BSP_LOG_ERROR, "SPI", "CS select failed, demo stopped");
+        s_spi_ready = 0u;
+        return;
+    }
+
+    if (s_spi_mode == 0u) {
+        ret = bsp_spi_transfer(BSP_SPI_1, s_spi_tx, s_spi_rx,
+                               (uint16_t)SPI_DEMO_LEN, SPI_DEMO_TIMEOUT_MS);
+        (void)bsp_spi_deselect(BSP_SPI_1);
+        spi_log_result("blocking", ret);
+        s_spi_mode = 1u;
+        return;
+    }
+
+    mode_name = "IT";
+    s_spi_async_done = 0u;
+    s_spi_async_busy = 1u;
+    s_spi_async_start_ms = now_ms;
+    ret = bsp_spi_transfer_it(BSP_SPI_1, s_spi_tx, s_spi_rx,
+                              (uint16_t)SPI_DEMO_LEN, spi_done_cb);
+    if (ret != BSP_OK) {
+        s_spi_async_busy = 0u;
+        s_spi_async_done = 0u;
+        (void)bsp_spi_deselect(BSP_SPI_1);
+        spi_log_result(mode_name, ret);
+        s_spi_mode = (uint8_t)((s_spi_mode + 1u) % 2u);
+    }
+}
+
+/* ------------------------------------------------------------------------- */
 /* Bare-metal periodic task table                                             */
 /* ------------------------------------------------------------------------- */
 typedef struct {
@@ -392,6 +517,7 @@ static app_task_t s_tasks[] = {
     { 200u,  0u, app_task_gm6020 },
     { 1000u, 0u, app_task_oled },
     { 1000u, 0u, app_task_uart2 },
+    { 1000u, 0u, app_task_spi },
 #if MOTOR_TEST_ENABLE
     { MOTOR_TEST_PERIOD_MS, 0u, motor_test_service },
 #endif
@@ -425,6 +551,7 @@ bsp_err_e app_init(void)
 
     oled_demo_init();
     uart2_demo_init();
+    spi_demo_init();
 
     for (i = 0u; i < APP_TASK_COUNT; i++) {
         s_tasks[i].last_ms = bsp_tick_ms();
