@@ -43,8 +43,11 @@
   **0.96 寸 OLED 上板通过（2026-12-20）**（D-029）
 - **2026-12-20 UART**：UART BSP 加 `BSP_UART_2`（C 板 UART2 = USART1，PA9/PB7）、阻塞收 + 中断收发；
   main 做 UART2 回显；按学长要求追加 **DMA 收发**，UART2 演示改为全 DMA；Keil 加 `-Os` 压到
-  32 KB 限制内（镜像 29856 B）；待上板（D-030 / D-031）
-- **下一步（裸机）**：UART2 DMA 上板验收 → Applications 裸机主循环 → 测试 / 文档 / 视频
+  32 KB 限制内；**UART2 DMA 上板通过（2026-12-20）**（D-030 / D-031）
+- **2026-12-20 Applications**：新增 `Applications/app_main.c/h`；`main.c` 只留 CubeMX 初始化 +
+  `app_init()` / `app_loop()`；表驱动裸机调度（tick 1 s、GM6020 反馈 200 ms、OLED 1 s、UART2 统计 1 s、
+  6020 小电压测试可选 10 ms）；Keil 0/0（镜像 29908 B）（D-032）
+- **下一步（裸机）**：Applications 主循环上板验收 → 测试 / 文档 / 视频
 
 ## 六层架构（2026-12-18 定）
 

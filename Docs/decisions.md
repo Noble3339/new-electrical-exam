@@ -523,6 +523,30 @@
 - 待开发者：烧录后第二个 COM 口应出现 `[UART2] USART1 DMA echo ready, type something`；键入字符原样回显；
   日志口出现 `[I][UART] UART2 DMA echo on` 与 `uart2 rx=.. tx=.. drop=..`；回传结果。
 - 备注：`-Os` 是工程级 C 优化（评估版 32 KB 限制的妥协）；以后若有 Keil 授权可再调回 -O2 / -O3。
+- 验收通过（开发者，2026-12-20 15:14）：UART2 DMA 回显正常 → **UART 阻塞 / 中断 / DMA 三种方式验收通过**。
+
+## D-032 Applications 裸机主循环（2026-12-20）
+
+- 目标：把业务逻辑从 CubeMX 的 `main.c` 搬进 `Applications/`，让 `main.c` 只剩 MX_* 外设初始化 +
+  `app_init()` + `app_loop()`，落地六层里的 Applications 层（D-001）。
+- `Applications/app_main.h`：`bsp_err_e app_init(void); void app_loop(void);`。
+- `app_init()`：UART1 / tick / log → CAN1 + GM6020 → I2C2 + OLED → UART2 DMA 回显；启动时打印
+  BOOT / CAN / OLED / UART 日志；UART / tick / log 失败返回错误（main 调 `Error_Handler()`），
+  CAN / OLED / UART2 失败只记日志、不致命。
+- `app_loop()`：表驱动裸机调度，任务结构 `{period_ms, last_ms, run}`：
+  tick 1000 ms、GM6020 反馈 200 ms、OLED 刷新 1000 ms、UART2 统计 1000 ms、
+  GM6020 小电压测试 10 ms（`MOTOR_TEST_ENABLE = 0`，默认关）。
+  每个任务 `(now - last_ms) >= period_ms` 时执行；以后做 RTOS 时这张表可作为任务划分草案。
+- 迁移：`log_sink_uart`、OLED demo、UART2 DMA echo、GM6020 反馈打印、6020 小电压测试（含 `MOTOR_TEST_ENABLE`）
+  全部从 `main.c` 移到 `Applications/app_main.c`。以后要转 6020 玩，宏在 `Applications/app_main.c`。
+- `main.c`：只剩 CubeMX 生成部分 + `#include "app_main.h"` + `app_init()` / `app_loop()`；USER CODE 0 已清空；
+  CubeMX 重新生成能保留 USER CODE 标记。
+- 工程：Keil 加 `Framework/Applications` 组 + `../../../Applications` include path。
+- 验证：Keil ARMCLANG V6.24 全量重建 **0 Error / 0 Warning**（Code=28014，RO-data=1782，RW-data=112，
+  ZI-data=3640；镜像 29908 B < 32768 B）；PC host tests 全过。
+- 待开发者：上板确认日志顺序（BOOT → CAN → OLED → UART → APP）、tick 1 s、GM6020 反馈 200 ms、
+  OLED 每秒刷新、UART2 DMA 回显仍正常；回传结果。
+- 下一步：Applications 上板验收 → 测试 / 文档 / 视频；FreeRTOS 任务划分仍暂缓（等学长确认）。
 
 ## 待定（按顺序）
 
