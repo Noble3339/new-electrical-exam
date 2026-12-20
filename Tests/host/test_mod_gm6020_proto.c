@@ -50,22 +50,30 @@ int main(void)
     data[2] = 0x01u; data[3] = 0xF4u;   /* speed 500 rpm */
     data[4] = 0xFFu; data[5] = 0x9Cu;   /* current -100 */
     data[6] = 0x28u; data[7] = 0x00u;   /* temperature 40 C */
-    CHECK(gm6020_unpack_feedback(data, &fb) == 0, "unpack returns 0");
+    CHECK(gm6020_unpack_feedback(data, &fb) == BSP_OK, "unpack returns OK");
     CHECK(fb.angle_raw == 0x1234u, "angle 0x1234");
     CHECK(fb.speed_rpm == 500, "speed +500");
     CHECK(fb.current_raw == -100, "current -100");
     CHECK(fb.temp_c == 40, "temperature 40");
 
-    data[0] = 0xFFu; data[1] = 0xFFu;   /* high 3 bits must be masked off */
+    data[0] = 0x1Fu; data[1] = 0xFFu;   /* angle 8191, largest valid value */
     data[2] = 0xFFu; data[3] = 0x38u;   /* speed -200 rpm */
     data[6] = 0xF6u;                     /* temperature -10 C */
-    CHECK(gm6020_unpack_feedback(data, &fb) == 0, "unpack negative values");
-    CHECK(fb.angle_raw == 0x1FFFu, "angle masked to 13 bits");
+    CHECK(gm6020_unpack_feedback(data, &fb) == BSP_OK, "unpack negative values");
+    CHECK(fb.angle_raw == 0x1FFFu, "angle 8191 accepted");
     CHECK(fb.speed_rpm == -200, "speed -200");
     CHECK(fb.temp_c == -10, "temperature -10");
 
-    CHECK(gm6020_unpack_feedback(data, 0) == -1, "unpack NULL out");
-    CHECK(gm6020_unpack_feedback(0, &fb) == -1, "unpack NULL data");
+    data[0] = 0x20u; data[1] = 0x00u;   /* angle 8192, above the protocol range */
+    CHECK(gm6020_unpack_feedback(data, &fb) == BSP_ERR_CHECK,
+          "angle above 8191 rejected as CHECK");
+    data[0] = 0x12u; data[1] = 0x34u;
+    data[7] = 0x01u;                     /* DATA[7] must be null */
+    CHECK(gm6020_unpack_feedback(data, &fb) == BSP_ERR_CHECK,
+          "non-null reserved byte rejected as CHECK");
+
+    CHECK(gm6020_unpack_feedback(data, 0) == BSP_ERR_PARAM, "unpack NULL out");
+    CHECK(gm6020_unpack_feedback(0, &fb) == BSP_ERR_PARAM, "unpack NULL data");
 
     if (g_fail != 0) {
         printf("%d test(s) failed\n", g_fail);

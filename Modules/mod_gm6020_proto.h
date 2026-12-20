@@ -2,13 +2,15 @@
 #define MOD_GM6020_PROTO_H
 
 #include <stdint.h>
+#include "bsp_err.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
 /*
- * RoboMaster GM6020 protocol helpers. Pure functions: no BSP, HAL or bus.
+ * RoboMaster GM6020 protocol helpers. Pure functions: no HAL or bus; only the
+ * shared error type from bsp_err.h is used for validation results.
  *
  * Control frame (standard ID, 8 data bytes):
  *   0x1FF controls motors 1..4, 0x2FF controls motors 5..7.
@@ -49,8 +51,13 @@ void gm6020_pack_voltage(int32_t voltage, uint8_t out[2]);
 /* Feedback ID 0x205..0x20B -> motor ID 1..7; anything else -> 0. */
 uint8_t gm6020_id_from_fb_id(uint32_t can_id);
 
-/* Decode an 8-byte feedback payload. Returns 0 on success, -1 on bad params. */
-int gm6020_unpack_feedback(const uint8_t data[8], gm6020_fb_t *out);
+/*
+ * Decode an 8-byte feedback payload.
+ * Returns BSP_ERR_PARAM on NULL arguments, BSP_ERR_CHECK when the frame does
+ * not follow the protocol format (angle above 8191 or DATA[7] not null),
+ * and BSP_OK on success.
+ */
+bsp_err_e gm6020_unpack_feedback(const uint8_t data[8], gm6020_fb_t *out);
 
 #ifdef __cplusplus
 }

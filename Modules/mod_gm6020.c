@@ -10,18 +10,29 @@ static uint8_t        s_bound;
 static volatile gm6020_fb_t s_fb[MOD_GM6020_NUM];
 static volatile uint32_t    s_frames[MOD_GM6020_NUM];
 static volatile uint32_t    s_seq[MOD_GM6020_NUM];
+static volatile uint32_t    s_rx_errors;
 
 static void on_can_rx(bsp_can_port_e port, const bsp_can_frame_t *frame)
 {
     gm6020_fb_t fb;
     uint8_t     id;
+    bsp_err_e   ret;
 
     if (frame == 0 || port != s_port) { return; }
 
     id = gm6020_id_from_fb_id(frame->id);
     if (id == 0u) { return; }
 
-    if (gm6020_unpack_feedback(frame->data, &fb) != 0) { return; }
+    if (frame->ide != 0u || frame->rtr != 0u || frame->dlc != 8u) {
+        s_rx_errors++;
+        return;
+    }
+
+    ret = gm6020_unpack_feedback(frame->data, &fb);
+    if (ret != BSP_OK) {
+        s_rx_errors++;
+        return;
+    }
 
     s_seq[id - 1u]++;
     s_fb[id - 1u] = fb;
@@ -105,4 +116,9 @@ uint32_t mod_gm6020_frames(uint8_t id)
 {
     if (id < 1u || id > MOD_GM6020_NUM) { return 0u; }
     return s_frames[id - 1u];
+}
+
+uint32_t mod_gm6020_rx_errors(void)
+{
+    return s_rx_errors;
 }

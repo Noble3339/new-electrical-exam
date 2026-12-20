@@ -190,7 +190,7 @@
             <hadIRAM2>1</hadIRAM2>
             <hadIROM2>0</hadIROM2>
             <StupSel>8</StupSel>
-            <useUlib>0</useUlib>
+            <useUlib>1</useUlib>
             <EndSel>0</EndSel>
             <uLtcg>0</uLtcg>
             <nSecure>0</nSecure>
@@ -563,6 +563,11 @@
               <FileName>bsp_log.c</FileName>
               <FileType>1</FileType>
               <FilePath>../../../BSP/Interface/bsp_log.c</FilePath>
+            </File>
+            <File>
+              <FileName>bsp_check.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../../../BSP/Interface/bsp_check.c</FilePath>
             </File>
             <File>
               <FileName>bsp_tick_f4.c</FileName>

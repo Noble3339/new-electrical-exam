@@ -33,14 +33,21 @@ uint8_t gm6020_id_from_fb_id(uint32_t can_id)
     return 0u;
 }
 
-int gm6020_unpack_feedback(const uint8_t data[8], gm6020_fb_t *out)
+bsp_err_e gm6020_unpack_feedback(const uint8_t data[8], gm6020_fb_t *out)
 {
-    if (data == 0 || out == 0) { return -1; }
+    uint16_t angle;
 
-    out->angle_raw   = (uint16_t)(be16(&data[0]) & 0x1FFFu);
+    if (data == 0 || out == 0) { return BSP_ERR_PARAM; }
+
+    angle = be16(&data[0]);
+    if (angle > 8191u || data[7] != 0u) {
+        return BSP_ERR_CHECK;
+    }
+
+    out->angle_raw   = angle;
     out->speed_rpm   = (int16_t)be16(&data[2]);
     out->current_raw = (int16_t)be16(&data[4]);
     out->temp_c      = (int8_t)data[6];
 
-    return 0;
+    return BSP_OK;
 }

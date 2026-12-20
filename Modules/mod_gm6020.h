@@ -39,6 +39,13 @@ int mod_gm6020_online(uint8_t id);
 /* Number of feedback frames received for id (1..7) since boot. */
 uint32_t mod_gm6020_frames(uint8_t id);
 
+/*
+ * Number of CAN frames rejected by the module since boot: either malformed
+ * for a GM6020 feedback ID (not a standard 8-byte data frame) or failing
+ * protocol validation (BSP_ERR_CHECK).
+ */
+uint32_t mod_gm6020_rx_errors(void);
+
 #ifdef __cplusplus
 }
 #endif

@@ -103,7 +103,9 @@ int main(void)
     if (bsp_tick_init() != BSP_OK) { Error_Handler(); }
     if (bsp_log_init(log_sink_uart, BSP_LOG_INFO) != BSP_OK) { Error_Handler(); }
 
-    (void)bsp_log_write(BSP_LOG_INFO, "BOOT", "boot v2");
+    if (bsp_log_write(BSP_LOG_INFO, "BOOT", "boot v2") != BSP_OK) {
+        Error_Handler();
+    }
   }
   /* USER CODE END 2 */
 
@@ -120,7 +122,9 @@ int main(void)
 
       if ((now_ms - last_ms) >= 1000u) {
         last_ms = now_ms;
-        (void)bsp_log_write(BSP_LOG_INFO, "TICK", "tick");
+        if (bsp_log_write(BSP_LOG_INFO, "TICK", "tick") != BSP_OK) {
+            Error_Handler();
+        }
       }
     }
   }

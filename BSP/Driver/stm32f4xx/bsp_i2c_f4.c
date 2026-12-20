@@ -47,7 +47,7 @@ bsp_err_e bsp_i2c_init(bsp_i2c_port_e port, const bsp_i2c_cfg_t *cfg)
     if (h == 0) { return BSP_ERR_PARAM; }
 
     if (s_inited[port] != 0u) {
-        (void)HAL_I2C_DeInit(h);
+        if (HAL_I2C_DeInit(h) != HAL_OK) { return BSP_ERR_IO; }
         s_inited[port] = 0u;
     }
 
@@ -80,7 +80,7 @@ bsp_err_e bsp_i2c_deinit(bsp_i2c_port_e port)
     h = handle_of(port);
     if (h == 0) { return BSP_ERR_PARAM; }
 
-    (void)HAL_I2C_DeInit(h);
+    if (HAL_I2C_DeInit(h) != HAL_OK) { return BSP_ERR_IO; }
     s_inited[port] = 0u;
     return BSP_OK;
 }

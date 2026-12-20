@@ -17,6 +17,14 @@ static CAN_HandleTypeDef *can_handle_of(bsp_can_port_e port)
     }
 }
 
+static bsp_err_e map_hal(HAL_StatusTypeDef st)
+{
+    if (st == HAL_OK)      { return BSP_OK; }
+    if (st == HAL_BUSY)    { return BSP_ERR_BUSY; }
+    if (st == HAL_TIMEOUT) { return BSP_ERR_TIMEOUT; }
+    return BSP_ERR_IO;
+}
+
 static void fill_filter(CAN_FilterTypeDef *f, const bsp_can_cfg_t *cfg,
                         uint32_t bank)
 {
@@ -52,8 +60,12 @@ bsp_err_e bsp_can_init(bsp_can_port_e port, const bsp_can_cfg_t *cfg)
     if (h == 0) { return BSP_ERR_PARAM; }
 
     if (s_can_inited[port] != 0u) {
-        (void)HAL_CAN_DeactivateNotification(h, CAN_IT_RX_FIFO0_MSG_PENDING);
-        (void)HAL_CAN_Stop(h);
+        if (HAL_CAN_DeactivateNotification(h, CAN_IT_RX_FIFO0_MSG_PENDING) != HAL_OK) {
+            return BSP_ERR_IO;
+        }
+        if (HAL_CAN_Stop(h) != HAL_OK) {
+            return BSP_ERR_IO;
+        }
         s_can_inited[port] = 0u;
     }
 
@@ -95,7 +107,9 @@ bsp_err_e bsp_can_init(bsp_can_port_e port, const bsp_can_cfg_t *cfg)
     if ((h->Instance->MCR & CAN_MCR_INRQ) != 0u) { return BSP_ERR_IO; }
 
     if (HAL_CAN_ActivateNotification(h, CAN_IT_RX_FIFO0_MSG_PENDING) != HAL_OK) {
-        (void)HAL_CAN_Stop(h);
+        if (HAL_CAN_Stop(h) != HAL_OK) {
+            return BSP_ERR_IO;
+        }
         return BSP_ERR_IO;
     }
 
@@ -158,10 +172,7 @@ bsp_err_e bsp_can_send(bsp_can_port_e port, const bsp_can_frame_t *frame,
     }
 
     st = HAL_CAN_AddTxMessage(h, &tx, data, &mailbox);
-    if (st == HAL_BUSY)    { return BSP_ERR_BUSY; }
-    if (st == HAL_TIMEOUT) { return BSP_ERR_TIMEOUT; }
-    if (st != HAL_OK)      { return BSP_ERR_IO; }
-    return BSP_OK;
+    return map_hal(st);
 }
 
 bsp_err_e bsp_can_deinit(bsp_can_port_e port)
@@ -174,7 +185,9 @@ bsp_err_e bsp_can_deinit(bsp_can_port_e port)
     h = can_handle_of(port);
     if (h == 0) { return BSP_ERR_PARAM; }
 
-    (void)HAL_CAN_DeactivateNotification(h, CAN_IT_RX_FIFO0_MSG_PENDING);
+    if (HAL_CAN_DeactivateNotification(h, CAN_IT_RX_FIFO0_MSG_PENDING) != HAL_OK) {
+        return BSP_ERR_IO;
+    }
     if (HAL_CAN_DeInit(h) != HAL_OK) { return BSP_ERR_IO; }
 
     s_can_inited[port] = 0u;

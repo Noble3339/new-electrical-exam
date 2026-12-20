@@ -1,5 +1,6 @@
 #include "app_main.h"
 
+#include "bsp_check.h"
 #include "bsp_can.h"
 #include "bsp_i2c.h"
 #include "bsp_log.h"
@@ -8,6 +9,27 @@
 #include "bsp_uart.h"
 #include "mod_gm6020.h"
 #include "mod_oled.h"
+
+/*
+ * Application log wrapper. bsp_log_write() returns sink/parameter errors;
+ * record them in a counter instead of discarding the return value.
+ */
+static volatile uint32_t s_log_errors;
+
+static void app_log_result(bsp_err_e err)
+{
+    if (err != BSP_OK) {
+        s_log_errors++;
+    }
+}
+
+#define APP_LOG(level, tag, ...) \
+    app_log_result(bsp_log_write((level), (tag), __VA_ARGS__))
+
+uint32_t app_log_errors(void)
+{
+    return s_log_errors;
+}
 
 /* ------------------------------------------------------------------------- */
 /* GM6020 bring-up test (off by default)                                      */
@@ -51,7 +73,7 @@ static bsp_err_e log_sink_uart(const char *data, uint16_t len)
 #if MOTOR_TEST_ENABLE
 static void motor_test_log_pulse_on(uint32_t index)
 {
-    (void)bsp_log_write(BSP_LOG_INFO, "TEST", "pulse %lu/%u ON v=%d",
+    APP_LOG(BSP_LOG_INFO, "TEST", "pulse %lu/%u ON v=%d",
                         (unsigned long)index, (unsigned)MOTOR_TEST_PULSES,
                         (int)MOTOR_TEST_VOLTAGE);
 }
@@ -75,7 +97,7 @@ static void motor_test_service(void)
     if (s_phase == TEST_PHASE_IDLE) {
         s_phase = TEST_PHASE_SETTLE;
         s_phase_start_ms = now_ms;
-        (void)bsp_log_write(BSP_LOG_INFO, "TEST",
+        APP_LOG(BSP_LOG_INFO, "TEST",
                             "GM6020 test id=%u v=%d pulse=%lu ms rest=%lu ms x%u, motor fixed",
                             (unsigned)MOTOR_TEST_ID, (int)MOTOR_TEST_VOLTAGE,
                             (unsigned long)MOTOR_TEST_PULSE_MS,
@@ -96,7 +118,7 @@ static void motor_test_service(void)
         if ((now_ms - s_phase_start_ms) >= MOTOR_TEST_PULSE_MS) {
             s_phase = TEST_PHASE_REST;
             s_phase_start_ms = now_ms;
-            (void)bsp_log_write(BSP_LOG_INFO, "TEST", "pulse %lu OFF",
+            APP_LOG(BSP_LOG_INFO, "TEST", "pulse %lu OFF",
                                 (unsigned long)s_pulses_started);
         }
         break;
@@ -104,7 +126,7 @@ static void motor_test_service(void)
         if ((now_ms - s_phase_start_ms) >= MOTOR_TEST_REST_MS) {
             if (s_pulses_started >= MOTOR_TEST_PULSES) {
                 s_phase = TEST_PHASE_DONE;
-                (void)bsp_log_write(BSP_LOG_INFO, "TEST", "done, zero held");
+                APP_LOG(BSP_LOG_INFO, "TEST", "done, zero held");
             } else {
                 s_phase = TEST_PHASE_PULSE;
                 s_phase_start_ms = now_ms;
@@ -129,9 +151,9 @@ static void motor_test_service(void)
     ret = mod_gm6020_send_voltages(volts, 5u);
     if (ret != s_last_err) {
         if (ret == BSP_OK) {
-            (void)bsp_log_write(BSP_LOG_INFO, "TEST", "send ok");
+            APP_LOG(BSP_LOG_INFO, "TEST", "send ok");
         } else {
-            (void)bsp_log_write(BSP_LOG_ERROR, "TEST", "send failed: %s",
+            APP_LOG(BSP_LOG_ERROR, "TEST", "send failed: %s",
                                 bsp_err_str(ret));
         }
         s_last_err = ret;
@@ -144,16 +166,21 @@ static void motor_test_service(void)
 /* ------------------------------------------------------------------------- */
 static uint8_t s_oled_ready;
 
-static void oled_demo_update(uint32_t seconds)
+static bsp_err_e oled_demo_update(uint32_t seconds)
 {
     char     text[8];
     uint8_t  i = (uint8_t)sizeof(text);
     uint32_t n = seconds;
+    bsp_err_e ret;
 
-    (void)mod_oled_clear();
-    (void)mod_oled_draw_text(0u, 0u, "RM2027  OLED OK");
-    (void)mod_oled_draw_text(2u, 0u, "C board  I2C2");
-    (void)mod_oled_draw_text(4u, 0u, "400kHz  PF0/PF1");
+    ret = mod_oled_clear();
+    if (ret != BSP_OK) { return ret; }
+    ret = mod_oled_draw_text(0u, 0u, "RM2027  OLED OK");
+    if (ret != BSP_OK) { return ret; }
+    ret = mod_oled_draw_text(2u, 0u, "C board  I2C2");
+    if (ret != BSP_OK) { return ret; }
+    ret = mod_oled_draw_text(4u, 0u, "400kHz  PF0/PF1");
+    if (ret != BSP_OK) { return ret; }
 
     text[--i] = '\0';
     do {
@@ -161,9 +188,11 @@ static void oled_demo_update(uint32_t seconds)
         n /= 10u;
     } while (n != 0u && i > 0u);
 
-    (void)mod_oled_draw_text(6u, 0u, "t=");
-    (void)mod_oled_draw_text(6u, 18u, &text[i]);
-    (void)mod_oled_flush();
+    ret = mod_oled_draw_text(6u, 0u, "t=");
+    if (ret != BSP_OK) { return ret; }
+    ret = mod_oled_draw_text(6u, 18u, &text[i]);
+    if (ret != BSP_OK) { return ret; }
+    return mod_oled_flush();
 }
 
 static void oled_demo_init(void)
@@ -173,23 +202,24 @@ static void oled_demo_init(void)
     uint8_t found = 0u;
     uint8_t i;
     uint8_t addr = 0u;
+    bsp_err_e ret;
 
     if (bsp_i2c_init(BSP_I2C_1, &cfg) != BSP_OK) {
-        (void)bsp_log_write(BSP_LOG_ERROR, "I2C", "BSP_I2C_1 init failed");
+        APP_LOG(BSP_LOG_ERROR, "I2C", "BSP_I2C_1 init failed");
         return;
     }
-    (void)bsp_log_write(BSP_LOG_INFO, "I2C", "BSP_I2C_1 ready 400kHz (PF1=SCL PF0=SDA)");
+    APP_LOG(BSP_LOG_INFO, "I2C", "BSP_I2C_1 ready 400kHz (PF1=SCL PF0=SDA)");
 
     if (bsp_i2c_scan(BSP_I2C_1, addrs, (uint8_t)sizeof(addrs), &found, 2u) != BSP_OK) {
-        (void)bsp_log_write(BSP_LOG_ERROR, "I2C", "scan failed");
+        APP_LOG(BSP_LOG_ERROR, "I2C", "scan failed");
         return;
     }
     if (found == 0u) {
-        (void)bsp_log_write(BSP_LOG_WARN, "I2C", "scan: no device (check OLED wiring)");
+        APP_LOG(BSP_LOG_WARN, "I2C", "scan: no device (check OLED wiring)");
         return;
     }
     for (i = 0u; i < found; i++) {
-        (void)bsp_log_write(BSP_LOG_INFO, "I2C", "found 0x%02X", (unsigned)addrs[i]);
+        APP_LOG(BSP_LOG_INFO, "I2C", "found 0x%02X", (unsigned)addrs[i]);
         if (addrs[i] == 0x3Cu) {
             addr = 0x3Cu;
         } else if (addrs[i] == 0x3Du && addr == 0u) {
@@ -197,16 +227,19 @@ static void oled_demo_init(void)
         }
     }
     if (addr == 0u) {
-        (void)bsp_log_write(BSP_LOG_WARN, "OLED", "no 0x3C/0x3D device");
+        APP_LOG(BSP_LOG_WARN, "OLED", "no 0x3C/0x3D device");
         return;
     }
     if (mod_oled_init(BSP_I2C_1, addr) != BSP_OK) {
-        (void)bsp_log_write(BSP_LOG_ERROR, "OLED", "init failed");
+        APP_LOG(BSP_LOG_ERROR, "OLED", "init failed");
         return;
     }
     s_oled_ready = 1u;
-    (void)bsp_log_write(BSP_LOG_INFO, "OLED", "SSD1306 128x64 at 0x%02X", (unsigned)addr);
-    oled_demo_update(0u);
+    APP_LOG(BSP_LOG_INFO, "OLED", "SSD1306 128x64 at 0x%02X", (unsigned)addr);
+    ret = oled_demo_update(0u);
+    if (ret != BSP_OK) {
+        APP_LOG(BSP_LOG_ERROR, "OLED", "first flush failed: %s", bsp_err_str(ret));
+    }
 }
 
 /* ------------------------------------------------------------------------- */
@@ -282,7 +315,11 @@ static void uart2_rx_cb(bsp_uart_port_e port, bsp_err_e result)
 static void uart2_banner_cb(bsp_uart_port_e port, bsp_err_e result)
 {
     (void)port;
-    (void)result;
+    if (result != BSP_OK) {
+        s_uart2_drop_count++;
+        s_uart2_ready = 0u;
+        return;
+    }
     if (bsp_uart_receive_dma(BSP_UART_2, &s_uart2_rx_byte, 1u, uart2_rx_cb) == BSP_OK) {
         s_uart2_ready = 1u;
     } else {
@@ -304,14 +341,14 @@ static void uart2_demo_init(void)
     s_uart2_drop_count = 0u;
 
     if (bsp_uart_init(BSP_UART_2, &cfg) != BSP_OK) {
-        (void)bsp_log_write(BSP_LOG_ERROR, "UART", "BSP_UART_2 init failed");
+        APP_LOG(BSP_LOG_ERROR, "UART", "BSP_UART_2 init failed");
         return;
     }
-    (void)bsp_log_write(BSP_LOG_INFO, "UART", "BSP_UART_2 ready 115200 (USART1 PA9/PB7)");
+    APP_LOG(BSP_LOG_INFO, "UART", "BSP_UART_2 ready 115200 (USART1 PA9/PB7)");
 
     if (bsp_uart_send_dma(BSP_UART_2, (const uint8_t *)s_uart2_banner,
                           (uint16_t)(sizeof(s_uart2_banner) - 1u), uart2_banner_cb) != BSP_OK) {
-        (void)bsp_log_write(BSP_LOG_ERROR, "UART", "UART2 banner DMA failed");
+        APP_LOG(BSP_LOG_ERROR, "UART", "UART2 banner DMA failed");
         return;
     }
 }
@@ -320,7 +357,8 @@ static void uart2_demo_init(void)
 /* SPI loopback demo: BSP_SPI_1 -> SPI2 (PB14=MISO, PB15=MOSI)               */
 /* Short U17 pin7 (MISO) to U17 pin5 (MOSI) to run the loopback test.        */
 /* ------------------------------------------------------------------------- */
-#define SPI_DEMO_LEN        8u
+#define SPI_DEMO_DATA_LEN   8u
+#define SPI_DEMO_LEN        (SPI_DEMO_DATA_LEN + 2u)   /* data + trailing CRC16 */
 #define SPI_DEMO_TIMEOUT_MS 50u
 
 static uint8_t            s_spi_ready;
@@ -330,38 +368,41 @@ static volatile uint8_t   s_spi_async_done;
 static volatile bsp_err_e s_spi_async_result;
 static uint32_t           s_spi_async_start_ms;
 static const uint8_t      s_spi_tx[SPI_DEMO_LEN] = {
-    0xA5u, 0x5Au, 0x00u, 0xFFu, 0x12u, 0x34u, 0x56u, 0x78u
+    0xA5u, 0x5Au, 0x00u, 0xFFu, 0x12u, 0x34u, 0x56u, 0x78u,
+    0x08u, 0x33u   /* CRC-16/CCITT-FALSE of the 8 data bytes, big-endian */
 };
 static uint8_t            s_spi_rx[SPI_DEMO_LEN];
 
 static void spi_done_cb(bsp_spi_port_e port, bsp_err_e result)
 {
-    (void)bsp_spi_deselect(port);
-    s_spi_async_result = result;
+    bsp_err_e deselect;
+
+    deselect = bsp_spi_deselect(port);
+    s_spi_async_result = (deselect != BSP_OK) ? deselect : result;
     s_spi_async_done = 1u;
 }
 
-static uint8_t spi_loopback_ok(void)
+static bsp_err_e spi_loopback_check(void)
 {
-    uint8_t i;
-
-    for (i = 0u; i < SPI_DEMO_LEN; i++) {
-        if (s_spi_rx[i] != s_spi_tx[i]) { return 0u; }
-    }
-    return 1u;
+    return bsp_check_crc16(s_spi_rx, (uint16_t)SPI_DEMO_LEN);
 }
 
 static void spi_log_result(const char *mode, bsp_err_e result)
 {
-    if (result != BSP_OK) {
-        (void)bsp_log_write(BSP_LOG_ERROR, "SPI", "%s failed: %s",
-                            mode, bsp_err_str(result));
-    } else if (spi_loopback_ok() != 0u) {
-        (void)bsp_log_write(BSP_LOG_INFO, "SPI", "%s loopback PASS (8 bytes)", mode);
+    bsp_err_e check = result;
+
+    if (check == BSP_OK) {
+        check = spi_loopback_check();
+    }
+    if (check == BSP_OK) {
+        APP_LOG(BSP_LOG_INFO, "SPI", "%s loopback PASS (CRC16 ok)", mode);
+    } else if (check == BSP_ERR_CHECK) {
+        APP_LOG(BSP_LOG_WARN, "SPI",
+                "%s loopback CHECK failed rx[0]=0x%02X (short PB14-PB15)",
+                mode, (unsigned)s_spi_rx[0]);
     } else {
-        (void)bsp_log_write(BSP_LOG_WARN, "SPI",
-                            "%s loopback mismatch rx[0]=0x%02X (short PB14-PB15)",
-                            mode, (unsigned)s_spi_rx[0]);
+        APP_LOG(BSP_LOG_ERROR, "SPI", "%s failed: %s",
+                mode, bsp_err_str(check));
     }
 }
 
@@ -374,11 +415,11 @@ static void spi_demo_init(void)
     s_spi_async_busy = 0u;
     s_spi_async_done = 0u;
     if (bsp_spi_init(BSP_SPI_1, &cfg) != BSP_OK) {
-        (void)bsp_log_write(BSP_LOG_ERROR, "SPI", "BSP_SPI_1 init failed");
+        APP_LOG(BSP_LOG_ERROR, "SPI", "BSP_SPI_1 init failed");
         return;
     }
     s_spi_ready = 1u;
-    (void)bsp_log_write(BSP_LOG_INFO, "SPI",
+    APP_LOG(BSP_LOG_INFO, "SPI",
                         "BSP_SPI_1 ready mode0 1.3125MHz (PB13 SCK PB14 MISO PB15 MOSI PB12 CS)");
 }
 
@@ -387,6 +428,7 @@ static void app_task_spi(void)
     uint32_t    now_ms = bsp_tick_ms();
     const char *mode_name;
     bsp_err_e   ret;
+    bsp_err_e   cs_ret;
     uint8_t     i;
 
     if (s_spi_ready == 0u) { return; }
@@ -394,8 +436,10 @@ static void app_task_spi(void)
     if (s_spi_async_busy != 0u) {
         if (s_spi_async_done == 0u) {
             if ((now_ms - s_spi_async_start_ms) >= SPI_DEMO_TIMEOUT_MS) {
-                (void)bsp_spi_deselect(BSP_SPI_1);
-                (void)bsp_log_write(BSP_LOG_ERROR, "SPI", "callback timeout, demo stopped");
+                if (bsp_spi_deselect(BSP_SPI_1) != BSP_OK) {
+                    APP_LOG(BSP_LOG_ERROR, "SPI", "CS deselect failed");
+                }
+                APP_LOG(BSP_LOG_ERROR, "SPI", "callback timeout, demo stopped");
                 s_spi_async_busy = 0u;
                 s_spi_ready = 0u;
             }
@@ -411,7 +455,7 @@ static void app_task_spi(void)
 
     for (i = 0u; i < SPI_DEMO_LEN; i++) { s_spi_rx[i] = 0u; }
     if (bsp_spi_select(BSP_SPI_1) != BSP_OK) {
-        (void)bsp_log_write(BSP_LOG_ERROR, "SPI", "CS select failed, demo stopped");
+        APP_LOG(BSP_LOG_ERROR, "SPI", "CS select failed, demo stopped");
         s_spi_ready = 0u;
         return;
     }
@@ -419,7 +463,10 @@ static void app_task_spi(void)
     if (s_spi_mode == 0u) {
         ret = bsp_spi_transfer(BSP_SPI_1, s_spi_tx, s_spi_rx,
                                (uint16_t)SPI_DEMO_LEN, SPI_DEMO_TIMEOUT_MS);
-        (void)bsp_spi_deselect(BSP_SPI_1);
+        cs_ret = bsp_spi_deselect(BSP_SPI_1);
+        if (ret == BSP_OK && cs_ret != BSP_OK) {
+            ret = cs_ret;
+        }
         spi_log_result("blocking", ret);
         s_spi_mode = 1u;
         return;
@@ -434,7 +481,9 @@ static void app_task_spi(void)
     if (ret != BSP_OK) {
         s_spi_async_busy = 0u;
         s_spi_async_done = 0u;
-        (void)bsp_spi_deselect(BSP_SPI_1);
+        if (bsp_spi_deselect(BSP_SPI_1) != BSP_OK) {
+            APP_LOG(BSP_LOG_ERROR, "SPI", "CS deselect failed");
+        }
         spi_log_result(mode_name, ret);
         s_spi_mode = (uint8_t)((s_spi_mode + 1u) % 2u);
     }
@@ -451,19 +500,36 @@ typedef struct {
 
 static void app_task_tick(void)
 {
-    (void)bsp_log_write(BSP_LOG_INFO, "TICK", "tick");
+    static uint32_t last_log_errors;
+    uint32_t errors = s_log_errors;
+
+    if (errors != last_log_errors) {
+        last_log_errors = errors;
+        APP_LOG(BSP_LOG_WARN, "LOG", "write failures=%lu",
+                (unsigned long)errors);
+    }
+    APP_LOG(BSP_LOG_INFO, "TICK", "tick");
 }
 
 static void app_task_gm6020(void)
 {
+    static uint32_t last_rx_errors;
+    uint32_t rx_errors;
     uint8_t id;
+
+    rx_errors = mod_gm6020_rx_errors();
+    if (rx_errors != last_rx_errors) {
+        last_rx_errors = rx_errors;
+        APP_LOG(BSP_LOG_WARN, "GM6020", "rejected frames=%lu",
+                (unsigned long)rx_errors);
+    }
 
     for (id = 1u; id <= MOD_GM6020_NUM; id++) {
         gm6020_fb_t fb;
 
         if (mod_gm6020_online(id) != 0 &&
             mod_gm6020_get_feedback(id, &fb) == BSP_OK) {
-            (void)bsp_log_write(BSP_LOG_INFO, "GM6020",
+            APP_LOG(BSP_LOG_INFO, "GM6020",
                                 "id=0x%03lX ang=%u spd=%d cur=%d temp=%d n=%lu",
                                 (unsigned long)(GM6020_FB_ID_BASE + id),
                                 (unsigned)fb.angle_raw,
@@ -477,10 +543,20 @@ static void app_task_gm6020(void)
 static void app_task_oled(void)
 {
     static uint32_t seconds;
+    static bsp_err_e last_err = BSP_OK;
+    bsp_err_e ret;
 
     if (s_oled_ready == 0u) { return; }
     seconds++;
-    oled_demo_update(seconds);
+    ret = oled_demo_update(seconds);
+    if (ret != last_err) {
+        if (ret == BSP_OK) {
+            APP_LOG(BSP_LOG_INFO, "OLED", "flush recovered");
+        } else {
+            APP_LOG(BSP_LOG_ERROR, "OLED", "flush failed: %s", bsp_err_str(ret));
+        }
+        last_err = ret;
+    }
 }
 
 static void app_task_uart2(void)
@@ -496,7 +572,7 @@ static void app_task_uart2(void)
 
     if (s_uart2_logged == 0u) {
         s_uart2_logged = 1u;
-        (void)bsp_log_write(BSP_LOG_INFO, "UART", "UART2 DMA echo on");
+        APP_LOG(BSP_LOG_INFO, "UART", "UART2 DMA echo on");
     }
 
     rx = s_uart2_rx_count;
@@ -506,7 +582,7 @@ static void app_task_uart2(void)
         last_rx = rx;
         last_tx = tx;
         last_drop = drop;
-        (void)bsp_log_write(BSP_LOG_INFO, "UART", "uart2 rx=%lu tx=%lu drop=%lu",
+        APP_LOG(BSP_LOG_INFO, "UART", "uart2 rx=%lu tx=%lu drop=%lu",
                             (unsigned long)rx, (unsigned long)tx,
                             (unsigned long)drop);
     }
@@ -529,24 +605,28 @@ bsp_err_e app_init(void)
 {
     const bsp_uart_cfg_t uart_cfg = { 115200u };
     const bsp_can_cfg_t  can_cfg  = { 1000000u, 0u, 0u, BSP_CAN_MODE_NORMAL };
+    bsp_err_e ret;
     uint8_t i;
 
-    if (bsp_uart_init(BSP_UART_1, &uart_cfg) != BSP_OK) { return BSP_ERR_IO; }
-    if (bsp_tick_init() != BSP_OK)                       { return BSP_ERR_IO; }
-    if (bsp_log_init(log_sink_uart, BSP_LOG_INFO) != BSP_OK) { return BSP_ERR_IO; }
+    ret = bsp_uart_init(BSP_UART_1, &uart_cfg);
+    if (ret != BSP_OK) { return ret; }
+    ret = bsp_tick_init();
+    if (ret != BSP_OK) { return ret; }
+    ret = bsp_log_init(log_sink_uart, BSP_LOG_INFO);
+    if (ret != BSP_OK) { return ret; }
 
-    (void)bsp_log_write(BSP_LOG_INFO, "BOOT", "boot v2 cboard");
+    APP_LOG(BSP_LOG_INFO, "BOOT", "boot v2 cboard");
 
     if (bsp_can_init(BSP_CAN_1, &can_cfg) != BSP_OK) {
-        (void)bsp_log_write(BSP_LOG_ERROR, "CAN", "CAN1 init failed");
+        APP_LOG(BSP_LOG_ERROR, "CAN", "CAN1 init failed");
     } else if (mod_gm6020_init(BSP_CAN_1) != BSP_OK) {
-        (void)bsp_log_write(BSP_LOG_ERROR, "GM6020", "module init failed");
+        APP_LOG(BSP_LOG_ERROR, "GM6020", "module init failed");
     } else {
 #if MOTOR_TEST_ENABLE
         s_can_ready = 1u;
 #endif
-        (void)bsp_log_write(BSP_LOG_INFO, "CAN", "CAN1 ready 1Mbps");
-        (void)bsp_log_write(BSP_LOG_INFO, "GM6020", "waiting feedback 0x205..0x20B");
+        APP_LOG(BSP_LOG_INFO, "CAN", "CAN1 ready 1Mbps");
+        APP_LOG(BSP_LOG_INFO, "GM6020", "waiting feedback 0x205..0x20B");
     }
 
     oled_demo_init();
@@ -556,7 +636,7 @@ bsp_err_e app_init(void)
     for (i = 0u; i < APP_TASK_COUNT; i++) {
         s_tasks[i].last_ms = bsp_tick_ms();
     }
-    (void)bsp_log_write(BSP_LOG_INFO, "APP", "bare-metal loop started (%u tasks)",
+    APP_LOG(BSP_LOG_INFO, "APP", "bare-metal loop started (%u tasks)",
                         (unsigned)APP_TASK_COUNT);
     return BSP_OK;
 }

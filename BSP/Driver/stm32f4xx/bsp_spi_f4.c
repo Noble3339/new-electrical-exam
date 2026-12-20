@@ -75,7 +75,7 @@ bsp_err_e bsp_spi_init(bsp_spi_port_e port, const bsp_spi_cfg_t *cfg)
     if (h == 0) { return BSP_ERR_PARAM; }
 
     if (s_inited[port] != 0u) {
-        (void)HAL_SPI_DeInit(h);
+        if (HAL_SPI_DeInit(h) != HAL_OK) { return BSP_ERR_IO; }
         s_inited[port] = 0u;
     }
 
@@ -114,7 +114,7 @@ bsp_err_e bsp_spi_deinit(bsp_spi_port_e port)
     h = handle_of(port);
     if (h == 0) { return BSP_ERR_PARAM; }
 
-    (void)HAL_SPI_DeInit(h);
+    if (HAL_SPI_DeInit(h) != HAL_OK) { return BSP_ERR_IO; }
     s_inited[port] = 0u;
     return BSP_OK;
 }

@@ -10,8 +10,10 @@ $flags = @("-std=c99", "-Wall", "-Wextra", "-Werror", "-pedantic", "-I", $inc, "
 
 $tests = @(
     @{ name = "test_bsp_err"; srcs = @("test_bsp_err.c", (Join-Path $inc "bsp_err.c")) }
+    @{ name = "test_bsp_check"; srcs = @("test_bsp_check.c", (Join-Path $inc "bsp_check.c")) }
     @{ name = "test_bsp_log"; srcs = @("test_bsp_log.c", (Join-Path $inc "bsp_log.c")) }
     @{ name = "test_mod_gm6020_proto"; srcs = @("test_mod_gm6020_proto.c", (Join-Path $mod "mod_gm6020_proto.c")) }
+    @{ name = "test_mod_gm6020"; srcs = @("test_mod_gm6020.c", (Join-Path $mod "mod_gm6020.c"), (Join-Path $mod "mod_gm6020_proto.c")) }
     @{ name = "test_mod_oled"; srcs = @("test_mod_oled.c", (Join-Path $mod "mod_oled.c")) }
 )
 

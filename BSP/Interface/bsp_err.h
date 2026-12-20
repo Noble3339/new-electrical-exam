@@ -12,7 +12,8 @@ typedef enum {
     BSP_ERR_TIMEOUT = -3,   /* timeout waiting for bus/device */
     BSP_ERR_BUSY    = -4,   /* previous operation still in progress */
     BSP_ERR_IO      = -5,   /* lower-level I/O failure */
-    BSP_ERR_NODEV   = -6    /* device did not answer (NACK) */
+    BSP_ERR_NODEV   = -6,   /* device did not answer (NACK) */
+    BSP_ERR_CHECK   = -7    /* data validation failed (format / range / CRC) */
 } bsp_err_e;
 
 /* Never returns NULL. Unknown values return "UNKNOWN". */

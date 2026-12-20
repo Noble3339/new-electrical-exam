@@ -17,7 +17,8 @@ int main(void)
         { BSP_ERR_TIMEOUT, "TIMEOUT" },
         { BSP_ERR_BUSY,    "BUSY"    },
         { BSP_ERR_IO,      "IO"      },
-        { BSP_ERR_NODEV,   "NODEV"   }
+        { BSP_ERR_NODEV,   "NODEV"   },
+        { BSP_ERR_CHECK,   "CHECK"   }
     };
     unsigned i;
     int failed = 0;

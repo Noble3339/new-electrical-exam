@@ -83,18 +83,20 @@ int main(void)
     CHECK(bsp_log_write(BSP_LOG_NONE, "TEST", "x") == BSP_ERR_PARAM,
           "NONE is not a message level");
 
-    bsp_log_set_level(BSP_LOG_WARN);
+    CHECK(bsp_log_set_level(BSP_LOG_WARN) == BSP_OK, "set_level(WARN) accepted");
     reset_out();
     e = bsp_log_write(BSP_LOG_INFO, "TEST", "filtered");
     CHECK(e == BSP_OK && g_out_len == 0u, "set_level(WARN) filters INFO");
 
-    bsp_log_set_level(BSP_LOG_DEBUG);
+    CHECK(bsp_log_set_level(BSP_LOG_DEBUG) == BSP_OK, "set_level(DEBUG) accepted");
     reset_out();
     e = bsp_log_write(BSP_LOG_DEBUG, "T", "dbg");
     CHECK(e == BSP_OK && strcmp(g_out, "[D][T] dbg\r\n") == 0,
           "DEBUG passes when level is DEBUG");
 
-    bsp_log_set_level(BSP_LOG_INFO);
+    CHECK(bsp_log_set_level(BSP_LOG_INFO) == BSP_OK, "set_level(INFO) accepted");
+    CHECK(bsp_log_set_level((bsp_log_level_e)99) == BSP_ERR_PARAM,
+          "set_level(invalid) rejected");
     reset_out();
     e = bsp_log_write(BSP_LOG_INFO, "LONG", "%0500d", 7);
     CHECK(e == BSP_OK, "long message still sent");
@@ -111,7 +113,7 @@ int main(void)
     CHECK(bsp_log_init(NULL, BSP_LOG_INFO) == BSP_ERR_PARAM,
           "NULL sink rejected after init");
 
-    bsp_log_set_level(BSP_LOG_NONE);
+    CHECK(bsp_log_set_level(BSP_LOG_NONE) == BSP_OK, "set_level(NONE) accepted");
     reset_out();
     e = bsp_log_write(BSP_LOG_ERROR, "TEST", "suppressed");
     CHECK(e == BSP_OK && g_out_len == 0u, "NONE suppresses all messages");

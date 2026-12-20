@@ -1,6 +1,7 @@
 #ifndef APP_MAIN_H
 #define APP_MAIN_H
 
+#include <stdint.h>
 #include "bsp_err.h"
 
 #ifdef __cplusplus
@@ -14,6 +15,9 @@ extern "C" {
  */
 bsp_err_e app_init(void);
 void      app_loop(void);
+
+/* Number of failed bsp_log_write() calls since boot. */
+uint32_t  app_log_errors(void);
 
 #ifdef __cplusplus
 }

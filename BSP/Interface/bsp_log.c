@@ -33,11 +33,13 @@ bsp_err_e bsp_log_init(bsp_log_sink_t sink, bsp_log_level_e level)
     return BSP_OK;
 }
 
-void bsp_log_set_level(bsp_log_level_e level)
+bsp_err_e bsp_log_set_level(bsp_log_level_e level)
 {
-    if ((unsigned)level <= (unsigned)BSP_LOG_NONE) {
-        s_level = level;
+    if ((unsigned)level > (unsigned)BSP_LOG_NONE) {
+        return BSP_ERR_PARAM;
     }
+    s_level = level;
+    return BSP_OK;
 }
 
 bsp_err_e bsp_log_write(bsp_log_level_e level, const char *tag,

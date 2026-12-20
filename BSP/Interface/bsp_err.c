@@ -10,6 +10,7 @@ const char *bsp_err_str(bsp_err_e err)
     case BSP_ERR_BUSY:    return "BUSY";
     case BSP_ERR_IO:      return "IO";
     case BSP_ERR_NODEV:   return "NODEV";
+    case BSP_ERR_CHECK:   return "CHECK";
     default:              return "UNKNOWN";
     }
 }
