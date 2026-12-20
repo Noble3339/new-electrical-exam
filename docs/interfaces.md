@@ -12,7 +12,7 @@
 5. **在途操作**：同一端口（UART 为每个方向）同一时刻只允许一个 IT/DMA 传输；再次发起返回 `BSP_ERR_BUSY`。
 6. **回调上下文**：`*_it` / `*_dma` 的完成回调在中断上下文执行；回调里不要阻塞、不要打日志、不要动态分配。回调参数里的 `result` 为 `BSP_OK` 或错误码。
 7. **缓冲区生命周期**：IT/DMA 传输的缓冲区必须在回调执行前保持有效（建议静态/全局缓冲），不能在传输中途复用同一块内存。
-8. **不做静默失败**：底层 HAL 的 `HAL_BUSY / HAL_TIMEOUT / 其他错误` 映射为 `BSP_ERR_BUSY / BSP_ERR_TIMEOUT / BSP_ERR_IO`；I2C 地址无 ACK 为 `BSP_ERR_NODEV`。日志 sink 的错误向调用方返回。
+8. **不做静默失败**：底层 HAL 的 `HAL_BUSY / HAL_TIMEOUT / 其他错误` 映射为 `BSP_ERR_BUSY / BSP_ERR_TIMEOUT / BSP_ERR_IO`；I2C 地址无 ACK 为 `BSP_ERR_NODEV`；数据校验失败为 `BSP_ERR_CHECK`。日志 sink 的错误向调用方返回；应用层把 `bsp_log_write()` 的失败累计到 `app_log_errors()`。
 
 ### 错误码
 
@@ -24,11 +24,12 @@ typedef enum {
     BSP_ERR_TIMEOUT = -3,
     BSP_ERR_BUSY    = -4,
     BSP_ERR_IO      = -5,
-    BSP_ERR_NODEV   = -6
+    BSP_ERR_NODEV   = -6,
+    BSP_ERR_CHECK   = -7
 } bsp_err_e;
 ```
 
-`const char *bsp_err_str(bsp_err_e err);` — 永不返回 NULL；未知值返回 `"UNKNOWN"`。
+`const char *bsp_err_str(bsp_err_e err);` — 永不返回 NULL；未知值返回 `"UNKNOWN"`。`BSP_ERR_CHECK` 表示数据校验失败（帧格式 / 范围 / CRC），字符串为 `"CHECK"`。
 
 ### 端口映射（当前两块板）
 
@@ -43,7 +44,7 @@ typedef enum {
 
 ---
 
-## 2. BSP 时基与日志
+## 2. BSP 时基、日志与通用校验
 
 ### 2.1 `bsp_tick.h`
 
@@ -67,7 +68,7 @@ typedef enum {
 typedef bsp_err_e (*bsp_log_sink_t)(const char *data, uint16_t len);
 
 bsp_err_e bsp_log_init(bsp_log_sink_t sink, bsp_log_level_e level);
-void      bsp_log_set_level(bsp_log_level_e level);
+bsp_err_e bsp_log_set_level(bsp_log_level_e level);
 bsp_err_e bsp_log_write(bsp_log_level_e level, const char *tag,
                         const char *fmt, ...);
 ```
@@ -75,7 +76,22 @@ bsp_err_e bsp_log_write(bsp_log_level_e level, const char *tag,
 - 输出 `[E|W|I|D][TAG] 内容\r\n`；128 B 静态缓冲；超长截断，保持 NUL 结尾。
 - `BSP_LOG_NONE` 关闭输出；级别低于当前设置的消息被过滤并返回 `BSP_OK`。
 - `NULL` sink / 非法级别 / 空 tag / 空 fmt → `BSP_ERR_PARAM`；未初始化调用 → `BSP_ERR_STATE`；sink 返回的错误原样返回。
+- `bsp_log_set_level()` 对非法级别返回 `BSP_ERR_PARAM`（不再静默忽略）；应用层 `APP_LOG` 记录每次写失败，`app_log_errors()` 可查询累计次数。
 - **不可重入**：静态格式化缓冲，不能在 ISR 中与主循环同时调用（当前所有日志调用都在主循环）。板上的 sink 是 `bsp_uart_send(BSP_UART_1, ...)`（阻塞）。
+
+### 2.3 `bsp_check.h`（通用数据校验）
+
+```c
+/* CRC-16/CCITT-FALSE：poly 0x1021, init 0xFFFF, 不反转、无最终异或 */
+bsp_err_e bsp_crc16(const uint8_t *data, uint16_t len, uint16_t *crc);
+
+/* 帧尾最后 2 字节为前面数据的大端 CRC16；不匹配返回 BSP_ERR_CHECK */
+bsp_err_e bsp_check_crc16(const uint8_t *data, uint16_t len);
+```
+
+- `bsp_crc16()`：`crc` 为空或 `data == NULL && len > 0` → `BSP_ERR_PARAM`；`len == 0` 合法，结果为 `0xFFFF`。
+- `bsp_check_crc16()`：`data` 为空或 `len < 2` → `BSP_ERR_PARAM`；CRC 不匹配 → `BSP_ERR_CHECK`；匹配 → `BSP_OK`。
+- 用途：带 CRC 的设备协议 / 帧校验；GM6020 与 SSD1306 本身没有 CRC，采用 Module 结构校验（见第 7 节），SPI 回环演示用本接口做 CRC16 校验。
 
 ---
 
@@ -192,6 +208,7 @@ bsp_err_e bsp_can_deinit(bsp_can_port_e port);
 - RX 中断（FIFO0 pending）里取空 FIFO 并逐帧回调；回调中不做阻塞工作。
 - `bsp_can_send` 先等空闲发送邮箱（可设超时），再把帧加入邮箱；**`BSP_OK` 表示已入队，不代表总线 ACK**。`timeout_ms = 0` 时不等待，无空闲邮箱返回 `BSP_ERR_BUSY`；超时返回 `BSP_ERR_TIMEOUT`。
 - 初始化时会回读 BTR 的模式位和 MCR 的 INRQ，防止 loopback→normal 切换失败却报成功。
+- 接收回调没有返回值；Module 收到不属于自己的 CAN ID 时忽略，属于自己但帧型 / DLC / 数据不合法的帧计入模块的拒绝计数并可查询（如 `mod_gm6020_rx_errors()`），不静默丢弃。
 
 ### 两种方式与适用场景
 
@@ -203,6 +220,8 @@ CAN 的封装是 **中断接收 + 发送阻塞等待邮箱（入队后由控制�
 | 接收 | FIFO0 pending 中断 → BSP 分发 → 模块回调 | 电机 1 kHz 反馈、事件驱动的接收；保持低延迟 |
 
 > 限制：当前没有注册 TX 完成中断回调，也没有 DMA 发送；如果以后需要“发送完成后再做下一步”，需要扩展 BSP 的发送回调。
+
+> 初始化 / 反初始化失败处理：HAL 的 DeInit / Stop / DeactivateNotification 返回值都检查，失败返回 `BSP_ERR_IO` 且不把端口标记为已反初始化，便于上层重试或停机。
 
 ### GM6020 使用示例（模块层）
 
@@ -324,9 +343,9 @@ bsp_err_e bsp_spi_transfer_it(bsp_spi_port_e port, const uint8_t *tx,
 |---|---|---|
 | **阻塞** `bsp_spi_transfer` | 初始化寄存器读写、小数据量、短事务 | 调用期间 CPU 阻塞；必须给超时 |
 | **中断** `bsp_spi_transfer_it` | 需要主循环继续运行时发起短事务；数据量不大 | 每字节中断；缓冲要活到回调 |
-| DMA | 大块数据/高速传输 | **本版本未实现**：C 板加 DMA 后镜像超过 MDK-Lite 32 KB（见 [testing.md](testing.md)） |
+| DMA | 大块数据/高速传输 | **本轮未实现**：D-035 时受 MDK-Lite 32 KB 限制去掉；C 板改用 MicroLIB 后已有约 3.5 KB 余量，后续可补（见 [testing.md](testing.md)） |
 
-> 现有演示：`BSP_SPI_1`、模式 0、1,312,500 Hz、8 字节图样，每 1 s 交替阻塞 / 中断回环；短接 U17 pin5(MOSI) 与 pin7(MISO) 才能 PASS。
+> 现有演示：`BSP_SPI_1`、模式 0、1,312,500 Hz、8 字节数据 + 2 字节 CRC16（共 10 字节），每 1 s 交替阻塞 / 中断回环；短接 U17 pin5(MOSI) 与 pin7(MISO) 后用 `bsp_check_crc16` 校验，期望 `[I][SPI] blocking loopback PASS (CRC16 ok)` / `[I][SPI] IT loopback PASS (CRC16 ok)`；未短接时提示 `CHECK failed`。本帧改动后待上板复核。
 
 ---
 
@@ -342,10 +361,12 @@ bsp_err_e mod_gm6020_send_voltages(const int32_t volts[MOD_GM6020_NUM],
 bsp_err_e mod_gm6020_get_feedback(uint8_t id, gm6020_fb_t *out);
 int       mod_gm6020_online(uint8_t id);
 uint32_t  mod_gm6020_frames(uint8_t id);
+uint32_t  mod_gm6020_rx_errors(void);
 ```
 
-- 协议（纯函数、无 BSP/HAL）：控制帧 0x1FF（电机 1–4）/ 0x2FF（电机 5–7），每槽 2 字节大端有符号电压，限幅 ±25000；反馈 ID 0x204 + ID（有效 0x205..0x20B，1 kHz），角度 0..8191、转速 rpm、电流 raw、温度 °C。
-- 模块侧：`init` 绑定一个 CAN 端口并注册 RX 回调；反馈在中断里只更新最新一帧，用 seqlock 让主循环读到一致快照；没收到过反馈时 `get_feedback` 返回 `BSP_ERR_STATE`，`online` 可用于门控（小电压测试先等反馈才发帧）。
+- 协议（只依赖 `bsp_err.h`，不依赖总线 / HAL）：控制帧 0x1FF（电机 1–4）/ 0x2FF（电机 5–7），每槽 2 字节大端有符号电压，限幅 ±25000；反馈 ID 0x204 + ID（有效 0x205..0x20B，1 kHz），角度 0..8191、转速 rpm、电流 raw、温度 °C、DATA[7] 必须为 0。
+- 数据校验：`gm6020_unpack_feedback()` 返回 `bsp_err_e`；NULL → `BSP_ERR_PARAM`；角度 > 8191 或 DATA[7] != 0 → `BSP_ERR_CHECK`。
+- 模块侧：`init` 绑定一个 CAN 端口并注册 RX 回调；收到反馈 ID 时先要求标准数据帧、DLC=8，再做协议校验；不合法的帧计入 `mod_gm6020_rx_errors()`；反馈在中断里只更新最新一帧，用 seqlock 让主循环读到一致快照；没收到过反馈时 `get_feedback` 返回 `BSP_ERR_STATE`，`online` 可用于门控（小电压测试先等反馈才发帧）。
 - 一个 CAN 端口同一时刻只能绑定一个模块（BSP 每端口一个 RX 回调）。
 
 ### 7.2 OLED（`mod_oled.h`）
@@ -368,10 +389,13 @@ bsp_err_e mod_oled_flush(void);
 ```c
 bsp_err_e app_init(void);
 void      app_loop(void);
+uint32_t  app_log_errors(void);
 ```
 
 - `app_init()` 完成 UART1 / tick / log、CAN1 + GM6020、I2C2 + OLED、UART2 DMA 回显、SPI 回环的初始化；UART1/tick/log 失败返回错误（main 进 `Error_Handler()`），CAN/OLED/UART2/SPI 失败只记日志、不致命。
 - `app_loop()` 是裸机表驱动调度：每个任务 `{period_ms, last_ms, run}`，每次进入前重新读 `bsp_tick_ms()`，到期就更新 `last_ms` 并执行；不是抢占式调度，任务函数要尽快返回。
+- `app_init()` 对 UART1 / tick / log 返回各自的 `bsp_err_e`，不再统一改成 `BSP_ERR_IO`；其余外设失败记录日志，OLED 更新、UART2 DMA、SPI 回调 / 取消片选的返回值都检查。
+- `app_log_errors()` 返回自启动以来 `bsp_log_write()` 失败的次数；`app_task_tick` 在计数变化时打印 `[W][LOG] write failures=N`；`app_task_gm6020` 在拒绝帧计数变化时打印 `[W][GM6020] rejected frames=N`。
 - 任务表与默认周期见 [architecture.md](architecture.md#73-applications-周期任务)；`MOTOR_TEST_ENABLE` 宏在 `Applications/app_main.c` 顶部，默认 0。
 
 ---
@@ -384,7 +408,7 @@ void      app_loop(void);
 | OLED 初始化与刷新 | `Applications/app_main.c`（`oled_demo_*`） |
 | CAN + GM6020 反馈打印 | `Applications/app_main.c`（`app_task_gm6020`）、`Modules/mod_gm6020.*` |
 | GM6020 小电压演示 | `Applications/app_main.c`（`motor_test_service`，默认关闭） |
-| SPI 回环演示 | `Applications/app_main.c`（`spi_demo_*`、`app_task_spi`） |
+| SPI 回环演示 | `Applications/app_main.c`（`spi_demo_*`、`app_task_spi`；8 数据字节 + 2 字节 CRC16） |
 | 启动顺序 | `project/cboard/Core/Src/main.c`、`Applications/app_main.c`（`app_init`） |
 
 > 所有 `*_it` / `*_dma` 回调都在中断上下文；不要在回调里调用 `bsp_log_*`、阻塞 UART 或 `mod_oled_flush` 之类会长时间占用 CPU 的函数。

@@ -625,6 +625,33 @@
 - 处理：只保留单文件 `ai-sessions/README.md`（按阶段概述）；清理仓库文档中与任务无关的内容；
   把 SPI 状态更新为回环测试通过。
 
+## D-038 错误返回与数据校验收口（2026-12-20，评审反馈后）
+
+- 评审反馈：要求 6「初始化失败、通信超时、数据校验失败必须有明确返回值，不允许静默失败」只部分满足：
+  「数据校验失败」没有专门错误码 / 校验链路，文档还承认没有通用 CRC 层；部分 deinit 返回值和日志返回值被忽略。
+- 处理（本轮只收紧错误处理与校验，不增加功能、不恢复 Session 转写 / 人设内容）：
+  1. 错误码 `BSP/Interface/bsp_err.h` 增加 `BSP_ERR_CHECK = -7`，`bsp_err_str()` 返回 `"CHECK"`。
+  2. 新增 `BSP/Interface/bsp_check.h/.c`：CRC-16/CCITT-FALSE（poly 0x1021、init 0xFFFF）的 `bsp_crc16()` 与
+     `bsp_check_crc16()`；参数错误返回 `BSP_ERR_PARAM`，CRC 不匹配返回 `BSP_ERR_CHECK`。
+  3. GM6020：`gm6020_unpack_feedback()` 改用 `bsp_err_e`，校验角度 0..8191、DATA[7] 为 0；
+     `mod_gm6020` 的 RX 回调要求反馈是标准数据帧、DLC=8，畸形帧计入 `mod_gm6020_rx_errors()`；
+     不相关的 CAN ID 忽略，不误计为校验错误。协议层只依赖 `bsp_err.h`，仍不依赖总线 / HAL。
+  4. 应用层：`APP_LOG()` 检查每次 `bsp_log_write()` 返回值并累计到 `app_log_errors()`；
+     `app_task_tick` 在计数变化时打印 `[W][LOG] write failures=N`；GM6020 拒绝帧计数变化时打印；
+     OLED 更新、UART2 DMA 回调 / banner、SPI 片选与结果都检查返回值；`app_init()` 透传 UART1 / tick / log 的原始错误码；
+     C8T6 最小 main 对日志失败调用 `Error_Handler()`。
+  5. 反初始化：`bsp_can_f4` / `bsp_i2c_f4` / `bsp_spi_f4` 对 `HAL_*_DeInit`、`HAL_CAN_Stop`、
+     `HAL_CAN_DeactivateNotification` 的返回值都检查；re-init 路径同样检查；失败返回错误且不提前清除已初始化状态。
+  6. 日志级别：`bsp_log_set_level()` 改为返回 `bsp_err_e`，非法级别返回 `BSP_ERR_PARAM`。
+  7. SPI 回环演示改为 **8 字节数据 + 2 字节 CRC16**（共 10 字节），用 `bsp_check_crc16()` 校验；校验失败返回 `BSP_ERR_CHECK`。
+  8. 构建：新增代码用标准 C 库链接 33,304 B，超 MDK-Lite 32 KB；改用 Keil **MicroLIB**（`useUlib=1`，`-Oz` 保留）后
+     镜像 29,224 B（Code=27660，RO=1436，RW=128，ZI=3168）；C8T6 Code=12804；版本增量为日志错误检查的 24 B。
+     日志只使用整数 / 字符串格式，不使用浮点格式；MicroLIB 下的日志输出需要上板复核。
+- 测试：新增 `test_bsp_check.c`（9 项）与 `test_mod_gm6020.c`（20 项，带 CAN stub）；
+  `test_bsp_err` 增加 CHECK；`test_bsp_log` 增加 set_level 返回检查；`test_mod_gm6020_proto` 增加校验用例。
+  当前 **6 个套件、112 项断言全部通过**；双板 Keil 全量重建 0 Error / 0 Warning。
+- 未重跑上板：本轮没有硬件会话；MicroLIB 日志、SPI 10 字节 CRC 帧、GM6020 结构校验后的正常反馈需开发者上板复核。
+- 结论：要求 6 现在有专门错误码 `BSP_ERR_CHECK`、跨层校验链、拒绝计数与日志失败计数；deinit 与日志返回值不再被忽略。
 
 ## 待定（按顺序）
 

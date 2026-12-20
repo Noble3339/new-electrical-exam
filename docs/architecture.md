@@ -38,7 +38,7 @@ flowchart TB
         M2["mod_oled<br/>SSD1306 128x64 framebuffer"]
     end
     subgraph IF["BSP / Interface（硬件无关合约）"]
-        I1["bsp_err / bsp_log / bsp_tick"]
+        I1["bsp_err / bsp_check / bsp_log / bsp_tick"]
         I2["bsp_uart / bsp_can / bsp_i2c / bsp_spi"]
     end
     subgraph DRV["BSP / Driver + Port（按 MCU 适配）"]
@@ -53,7 +53,7 @@ flowchart TB
     MOD --> IF
     IF --> DRV
     DRV --> HAL
-    T["Tests/host（PC gcc）<br/>75 项断言"] -.-> IF
+    T["Tests/host（PC gcc）<br/>112 项断言"] -.-> IF
 ```
 
 **依赖规则**：只允许向下调用。`Applications` 可直接调用 `Modules` 和 `BSP-Interface`；`Modules` 只依赖 `BSP-Interface`；`BSP-Interface` 是纯头文件合约，没有 HAL 依赖；`BSP-Driver` 是唯一调用 HAL 的层；`project/*/Core` 里的 CubeMX 生成代码属于板级胶水（Port/工程配置），不在业务层内。
@@ -65,20 +65,20 @@ Get-ChildItem BSP\Interface,Modules,Applications -Recurse -File -Include *.c,*.h
   Select-String -Pattern 'HAL_|stm32.*\.h|#include\s+"main\.h"'
 ```
 
-> 说明：`BSP/Interface` 的 `bsp_log.c` / `bsp_err.c` 是接口的纯逻辑实现（可 PC 单测），其余接口只有 `.h` 声明；`Modules` 的 `mod_gm6020_proto.*` 是纯协议函数，不依赖 BSP。
+> 说明：`BSP/Interface` 的 `bsp_log.c` / `bsp_err.c` / `bsp_check.c` 是接口的纯逻辑实现（可 PC 单测），其余接口只有 `.h` 声明；`Modules` 的 `mod_gm6020_proto.*` 只依赖 `bsp_err.h` 的错误码类型，不依赖总线 / HAL。
 
 ## 3. 目录说明
 
 | 路径 | 内容 | 约束 / 备注 |
 |---|---|---|
 | `Applications/` | `app_main.c/.h`：初始化顺序、裸机表驱动调度、OLED/UART2/SPI/GM6020 演示 | 只调用 `Modules` / `BSP-Interface`；不出现 HAL |
-| `BSP/Interface/` | `bsp_err`、`bsp_log`（含实现）；`bsp_tick`、`bsp_uart`、`bsp_can`、`bsp_i2c`、`bsp_spi` 的接口声明 | 硬件无关；所有端口用逻辑枚举 |
+| `BSP/Interface/` | `bsp_err`、`bsp_log`、`bsp_check`（含实现）；`bsp_tick`、`bsp_uart`、`bsp_can`、`bsp_i2c`、`bsp_spi` 的接口声明 | 硬件无关；所有端口用逻辑枚举 |
 | `BSP/Driver/stm32f4xx/` | `bsp_tick_f4.c`、`bsp_uart_f4.c`、`bsp_can_f4.c`、`bsp_i2c_f4.c`、`bsp_spi_f4.c` | 唯一出现 HAL 的地方；逻辑端口→`huart/hcan/hi2c/hspi` 映射 |
 | `BSP/Driver/stm32f1xx/` | `bsp_tick_f1.c`、`bsp_uart_f1.c` | 最小移植；TICK 用 TIM4、UART 用 USART1，仅实现 `BSP_UART_1` 阻塞接口 |
 | `Modules/` | `mod_gm6020`（总线侧）、`mod_gm6020_proto`（纯协议）、`mod_oled`（SSD1306 I2C） | 设备/模块层；只依赖 BSP 接口 |
 | `project/cboard/` | CubeMX + Keil 工程（`Core/`、`Drivers/`、`MDK-ARM/cboard.uvprojx`、`cboard.ioc`） | 完整外设：USART1/6、TIM6、CAN1/2、I2C2、SPI2、DMA；`-Oz`、`-DMOD_OLED_COL_OFFSET` 未定义 |
 | `project/c8t6/` | CubeMX + Keil 工程（STM32F103C8T6） | 最小链路：USART1、TIM4 1 ms；main 自测 boot/tick |
-| `Tests/host/` | `build.ps1` + 4 个 PC 单测 | `gcc -std=c99 -Wall -Wextra -Werror -pedantic` |
+| `Tests/host/` | `build.ps1` + 6 个 PC 单测（含 `bsp_check` CRC 与 GM6020 模块校验） | `gcc -std=c99 -Wall -Wextra -Werror -pedantic` |
 | `docs/` | 本目录：架构、接口、移植、测试、硬件、ADR、自检报告、提交检查表 | 见 [README.md](README.md) |
 | `ai-sessions/` | AI 使用过程概述（按阶段记录解决/学习内容、产出与验证） | 考核提交物；见 [ai-sessions/README.md](../ai-sessions/README.md) |
 
@@ -129,9 +129,9 @@ Reset → main()
 | 路径 | 中断上下文做什么 | 主循环做什么 | 保护方式 |
 |---|---|---|---|
 | UART2（USART1）DMA 回显 | HAL 完成回调 → BSP 回调 → 把收到的字节写入 64 B FIFO、启动下一字节 TX DMA | 每秒打印 `rx/tx/drop` 计数 | 忙标志 + `volatile` 计数 + 单生产者/单消费者 FIFO；ISR 不调用 `bsp_log` |
-| CAN1 + GM6020 | RX0 中断取空 FIFO0 → BSP 分发 → 模块只写最新反馈帧 | 每 200 ms 读快照并打印 | seqlock（序号）保证主循环读到完整一帧；未收到时 `get_feedback` 返回 `BSP_ERR_STATE` |
+| CAN1 + GM6020 | RX0 中断取空 FIFO0 → BSP 分发 → 模块校验帧型 / DLC / 数据后只写最新反馈帧，畸形帧计入拒绝计数 | 每 200 ms 读快照并打印，拒绝计数变化时打印 | seqlock（序号）保证主循环读到完整一帧；未收到时 `get_feedback` 返回 `BSP_ERR_STATE`；协议函数校验失败返回 `BSP_ERR_CHECK`，回调侧计入拒绝计数 |
 | I2C OLED | IT 传输完成/错误回调 → BSP 通知调用方 | 渲染 framebuffer → 阻塞 `mod_oled_flush` | 每端口 `busy` 状态；重复发起返回 `BSP_ERR_BUSY` |
-| SPI loopback | SPI2 IRQ → HAL 回调 → BSP 清 busy、调用户回调（回调里拉高 CS） | 每 1 s 交替发起阻塞 / 中断传输并比对 8 字节 | 每端口 `busy`；缓冲为静态数组；回调上下文不允许阻塞 |
+| SPI loopback | SPI2 IRQ → HAL 回调 → BSP 清 busy、调用户回调（回调里拉高 CS） | 每 1 s 交替发起阻塞 / 中断传输 8 字节数据 + 2 字节 CRC16，用 `bsp_check_crc16` 校验 | 每端口 `busy`；缓冲为静态数组；回调上下文不允许阻塞；校验失败返回 `BSP_ERR_CHECK` |
 | tick | TIM 更新中断累加 `s_tick_ms`（`volatile`） | `bsp_tick_ms()` 读取 | 32 位自然回绕；时间比较用 `(now - start) >= ms` |
 
 约定：
@@ -154,6 +154,7 @@ Reset → main()
 | `BSP_ERR_BUSY` | -4 | 上一次操作仍在进行 |
 | `BSP_ERR_IO` | -5 | 底层 I/O 失败（HAL 错误、回调错误等） |
 | `BSP_ERR_NODEV` | -6 | 设备无应答（I2C NACK） |
+| `BSP_ERR_CHECK` | -7 | 数据校验失败（协议帧结构、字段范围或 CRC 不匹配） |
 
 `bsp_err_str()` 不返回 NULL，未知值返回 `"UNKNOWN"`。
 
@@ -163,7 +164,19 @@ Reset → main()
 - 级别：`ERROR / WARN / INFO / DEBUG / NONE`；
 - 输出格式 `[E|W|I|D][TAG] 内容\r\n`，128 B 静态缓冲，超长截断并保证 NUL 结尾；
 - sink 的错误原样返回；被过滤的消息返回 `BSP_OK`；
+- `bsp_log_set_level()` 对非法级别返回 `BSP_ERR_PARAM`；应用层 `APP_LOG()` 检查每次 `bsp_log_write()` 的返回值，失败累计到 `app_log_errors()`，`app_task_tick` 发现计数变化时打印 `[W][LOG] write failures=N`；C8T6 最小 main 对日志失败调用 `Error_Handler()`；
 - **限制**：`bsp_log_write()` 使用静态格式化缓冲，不可在 ISR 中与主循环同时调用（见头文件注释）；当前日志调用都在主循环。
+
+数据校验链（`BSP_ERR_CHECK`）：
+
+| 层 | 校验内容 | 失败返回 / 记录 |
+|---|---|---|
+| BSP / Interface | `bsp_check` 提供 CRC-16/CCITT-FALSE（`bsp_crc16` / `bsp_check_crc16`）；CRC 不匹配返回 `BSP_ERR_CHECK` | 调用方直接拿到错误码 |
+| BSP / Driver | 参数、端口、长度、地址、状态、超时、NACK、HAL IO 检查 | `BSP_ERR_PARAM/STATE/TIMEOUT/BUSY/IO/NODEV` |
+| Modules | GM6020 反馈必须是标准数据帧、DLC=8、ID 0x205..0x20B；角度 0..8191、DATA[7]=0；不相关 CAN ID 忽略，GM6020 畸形帧计入拒绝计数 | `BSP_ERR_CHECK`；`mod_gm6020_rx_errors()` |
+| Applications | SPI 回环帧 CRC16 校验；OLED / UART / GM6020 的返回值都检查或计数 | `BSP_ERR_CHECK` / 日志与计数 |
+
+> 说明：GM6020 与 SSD1306 协议本身不带 CRC，因此 Module 做的是结构 / 范围校验；带 CRC 的设备可直接用 `bsp_check_crc16`，把 `BSP_ERR_CHECK` 上抛。
 
 ## 7. 关键参数
 
@@ -188,7 +201,7 @@ Reset → main()
 | CAN1 | PD0=RX、PD1=TX（AF9） | 1 Mbps，Prescaler=3，BS1=11 TQ，BS2=2 TQ，SJW=1 TQ（14 TQ，采样点 85.7%），FIFO0 中断（优先级 6），滤器 bank 0 |
 | CAN2 | PB5=RX、PB6=TX（AF9） | 1 Mbps，同一时序；滤器 bank 14；驱动已实现，当前应用只用 CAN1 |
 | I2C2 | PF0=SDA、PF1=SCL（AF4 OD，板载 2.2 kΩ 上拉到 3.3 V） | 400 kHz；阻塞 + 中断；地址 7 位（OLED 0x3C/0x3D） |
-| SPI2 | PB12=CS（GPIO 输出，空闲高）、PB13=SCK、PB14=MISO、PB15=MOSI（AF5） | 请求 1,312,500 Hz（42 MHz ÷ 32 = 1.3125 MHz），模式 0，MSB first；阻塞 + 中断；无 DMA；回环测试已通过（2026-12-20） |
+| SPI2 | PB12=CS（GPIO 输出，空闲高）、PB13=SCK、PB14=MISO、PB15=MOSI（AF5） | 请求 1,312,500 Hz（42 MHz ÷ 32 = 1.3125 MHz），模式 0，MSB first；阻塞 + 中断；无 DMA；8 字节数据 + 2 字节 CRC16 回环（旧 8 字节版已上板通过，新 CRC 帧待复核） |
 | OLED | I2C2，0x3C / 0x3D | SSD1306 兼容 128×64，页寻址，5×7 字体，1024 B framebuffer |
 | 电机 | CAN1，GM6020 ID 1..7 | 反馈 0x205..0x20B，1 kHz；电压指令限幅 ±25000（约 ±25 V；1000≈1 V） |
 
@@ -200,7 +213,7 @@ Reset → main()
 | `app_task_gm6020` | 200 ms | 打印在线电机的角度/转速/电流/温度/帧数 |
 | `app_task_oled` | 1000 ms | 刷新 `RM2027 OLED OK` 与秒数 |
 | `app_task_uart2` | 1000 ms | UART2 回显计数变化时打印 `rx/tx/drop` |
-| `app_task_spi` | 1000 ms | 阻塞 / 中断交替回环；无跳线时提示 mismatch |
+| `app_task_spi` | 1000 ms | 阻塞 / 中断交替回环（8 数据 + 2 CRC16）；无跳线时提示 `CHECK` 失败 |
 | `motor_test_service` | 10 ms（仅 `MOTOR_TEST_ENABLE=1`） | GM6020 小电压测试；默认关闭，详见 [testing.md](testing.md) |
 
 默认 `MOTOR_TEST_ENABLE=0`，所以任务表为 5 项。`app_loop()` 每轮逐任务重新读 `bsp_tick_ms()`，长任务不会把后续任务整体后移（见 code-review 的修复记录）。
@@ -209,11 +222,11 @@ Reset → main()
 
 | 工程 | 编译器 | 结果 | 体积（Code / RO / RW / ZI） | 备注 |
 |---|---|---|---|---|
-| C 板 | Keil ARMCLANG V6.24 | 0 Error / 0 Warning | 30490 / 1942 / 128 / 3752 B | 镜像 32,560 B < 32,768 B；C 选项 `-Oz` |
-| C8T6 | Keil ARMCLANG V6.24 | 0 Error / 0 Warning | 12780 / 868 / 16 / 1928 B | 未受 SPI 变更影响 |
-| host | gcc（C99 严格选项） | 4 个测试全过 | — | 75 项断言（8 + 23 + 26 + 18） |
+| C 板 | Keil ARMCLANG V6.24 | 0 Error / 0 Warning | 27660 / 1436 / 128 / 3168 B | 镜像 29,224 B < 32,768 B；`-Oz` + MicroLIB（`useUlib=1`） |
+| C8T6 | Keil ARMCLANG V6.24 | 0 Error / 0 Warning | 12804 / 868 / 16 / 1928 B | 最小移植工程，标准 C 库 |
+| host | gcc（C99 严格选项） | 6 个测试全过 | — | 112 项断言（9 + 9 + 28 + 28 + 20 + 18） |
 
-> C 板使用 Keil MDK-Lite 评估版时受 32 KB 链接限制：为把 UART DMA 和 SPI 放进去，C 选项由 `-Os` 调为 `-Oz`，并放弃 SPI DMA（详见 [testing.md](testing.md) 问题记录与 [decisions.md](decisions.md) D-035）。
+> C 板使用 Keil MDK-Lite 评估版时受 32 KB 链接限制：此前为把 UART DMA 和 SPI 放进去，C 选项由 `-Os` 调为 `-Oz`，并放弃 SPI DMA（D-035）。本次加入 `BSP_ERR_CHECK` / CRC 校验 / 返回值检查后标准 C 库链接为 33,304 B 超限，改用 Keil **MicroLIB**（`useUlib=1`）后为 29,224 B；SPI DMA 仍未实现（详见 [testing.md](testing.md) 问题记录与 [decisions.md](decisions.md) D-038）。
 
 ## 8. 设计取舍摘要
 
@@ -225,19 +238,21 @@ Reset → main()
 | UART 先阻塞后逐层追加 IT/DMA | 不破坏已有签名；同一接口演进 | D-005、D-030、D-031 |
 | GM6020 放 Modules、协议独立成纯函数文件 | 设备协议与总线操作归模块层；纯协议可 host 单测 | D-027 |
 | OLED 用 I2C 帧缓冲 | 页面渲染与总线发送解耦；1024 B 静态内存可控 | D-029 |
-| SPI 阻塞 + 中断，不上 DMA | MDK-Lite 32 KB 限制；考核每外设 ≥2 种方式已满足（UART 三种） | D-035 |
+| SPI 阻塞 + 中断，不上 DMA | 考核每外设 ≥2 种方式已满足（UART 三种）；D-035 时受 32 KB 限制去掉，本轮未扩展 | D-035、D-038 |
 | 裸机表驱动调度 | 当前任务简单、可预测；FreeRTOS 不在修订版任务 01 硬要求中 | D-032、D-034 |
+| 统一 `BSP_ERR_CHECK` + CRC-16 校验链 | 数据校验失败有明确错误码；协议结构校验与通用 CRC 分层 | D-038 |
+| 改用 MicroLIB | 在 MDK-Lite 32 KB 下为错误码/校验/返回值检查腾出约 3.5 KB | D-038 |
 
 ## 9. 已知限制与后续
 
 1. **Port 层未独立成目录**：逻辑端口到句柄的映射（`handle_of`）在 Driver 内，引脚/时钟/中断在 CubeMX MSP 中；答辩时需要能讲清这一层。后续可抽 `BSP/Port/`。
 2. **F1 只做最小移植**：C8T6 只有 `bsp_tick` 与 `bsp_uart`（阻塞）；CAN/I2C/SPI 未在 F1 实现。考核只要求最小移植（串口 + 定时器），已满足。
-3. **SPI 无 DMA**：当前 SPI 支持阻塞 + 中断；受 32 KB 限制暂未实现 DMA，后续有授权/更大 Flash 时可按 UART 的 `_dma` 模式补。
+3. **SPI 无 DMA**：当前 SPI 支持阻塞 + 中断；本轮未实现 DMA。此前受 32 KB 限制去掉；改用 MicroLIB 后镜像 29,224 B，已有约 3.5 KB 余量，后续可按需按 UART 的 `_dma` 模式补。
 4. **`cboard.ioc` 未完全同步**：USART1 的 DMA 仍手写在 `usart.c`；SPI2 已进 ioc（不含 DMA）；不要直接 CubeMX 重新生成，否则会丢手写配置与 Keil 文件。
 5. **日志阻塞**：UART1 日志仍用阻塞发送，且格式化缓冲不可 ISR 重入；当前日志都在主循环，满足现状。
-6. **大小余量极小**：C 板镜像只剩 208 B；加功能前需先做体积优化或换不受限的链接器。
+6. **大小余量**：C 板镜像 29,224 B（MicroLIB + `-Oz`），约 3,544 B 余量；MicroLIB 切换后的日志格式化输出需要上板复核。
 7. **无 HIL 自动化**：当前验证是 PC 单测 + Keil 构建 + 上板手工验收（详见 [testing.md](testing.md)）。
-8. **数据校验**：BSP 层对参数、状态、超时、NACK 做明确返回；协议级数据校验（如 GM6020 帧格式、OLED 命令流）由模块/测试覆盖。没有通用 CRC 层。
+8. **数据校验**：`BSP_ERR_CHECK` + `bsp_check` CRC-16 已提供；GM6020 在 Module 做帧型 / DLC / 角度 / 保留字节校验；SPI 演示在应用层做 CRC16 校验；OLED 当前没有读回 / 校验字段。带 CRC 的新设备可直接使用 `bsp_check_crc16()`。
 9. **IT/DMA 传输的软件超时**：BSP 依赖 HAL 回调完成；若总线挂死，应用层需自己的超时策略（当前 SPI 演示有 50 ms 回调超时停止 demo；UART/CAN 目前依 HAL 错误回调）。
 
 ## 10. 工程化考量（补充视角）
@@ -248,11 +263,11 @@ Reset → main()
 |---|---|---|
 | 硬件选型 | 用 RoboMaster C 板的板载 CAN 收发器（TJA1044）、I2C 上拉与用户接口，不需要外接 CAN/串口扩展板；C8T6 只做最小移植验证 | 这是开发板方案，不等于最终机器人 BOM；量产要重新做器件选型、成本与货源评估 |
 | 电源与信号完整性 | CAN 收发器用 5V、MCU 与 I2C/OLED 用 3.3V；UART 适配器只接 3.3V 电平并不接 VCC；CAN 共地、板载 120 Ω 与电机终端约 60 Ω；U17 上 I2C 与 SPI 共用接口但引脚分开 | 交接前确认 5V 轨；不要重复并终端电阻；SPI 回环只短接 MOSI/MISO；长线、EMC、保护器件没有做测试 |
-| 接口与协议 | CAN 1 Mbps 采样点 85.7%（比默认更利于长线容错）；I2C 400 kHz；SPI 模式 0 / 1.3125 MHz；UART 115200；统一返回码 + HAL 错误映射 | GM6020/I2C/SPI 协议本身没有通用 CRC；BSP 不承诺替设备做 CRC，协议级校验在 Module 层；数据校验失败目前没有独立错误码（可后续扩展 `BSP_ERR_*`） |
+| 接口与协议 | CAN 1 Mbps 采样点 85.7%（比默认更利于长线容错）；I2C 400 kHz；SPI 模式 0 / 1.3125 MHz；UART 115200；统一返回码 + HAL 错误映射；`BSP_ERR_CHECK` + CRC-16 校验链 | GM6020 / I2C OLED 协议本身不带 CRC，因此做帧结构 / 范围校验；带 CRC 的设备用 `bsp_check_crc16`；SPI 回环演示 CRC 帧 |
 | 实时性与可靠性 | 1 ms 系统 tick；CAN 1 kHz 反馈用中断收、主循环 200 ms 读快照；UART2 DMA 减少 CPU 逐字节开销；静态内存、无动态分配；seqlock、忙标志、错误回调 | 没有看门狗/任务级监控；无 RTOS（修订版不要求）；IT/DMA 超时依赖 HAL 回调，应用层需要自己的恢复策略；阻塞日志会占用主循环时间 |
 | 可调试性 | 统一日志 tag、错误码字符串、启动自检日志（I2C 扫描、OLED、SPI 回环结果）；Keil Watch + 串口；问题排查过程写进 ADR；PC 端 host 测试不依赖板子 | 无逻辑分析仪波形、无自动化 HIL；`bsp_log` 不能从 ISR 重入 |
-| 可维护性 | 逻辑端口 + 接口/驱动分离；纯协议/渲染可单测；命名统一（`bsp_* / mod_* / app_* / test_*`）；决策与变更都有 ADR 和 commit；有移植指南 | Port 层还没有独立目录；`cboard.ioc` 与手写 DMA 未完全同步；C 板镜像只剩 208 B |
-| 成本 | 当前只用开发板既有外设 + 0.96 寸 OLED + 两根 USB-TTL，不额外增加总线收发器/桥片；U17 复用一个连接器 | 没有做正式 BOM/单价核算；`-Oz` 与放弃 SPI DMA 是 MDK-Lite 32 KB 限制导致的设计约束；有正式 Keil 授权可以重新评估 |
+| 可维护性 | 逻辑端口 + 接口/驱动分离；纯协议/渲染可单测；命名统一（`bsp_* / mod_* / app_* / test_*`）；决策与变更都有 ADR 和 commit；有移植指南；错误返回与校验链统一 | Port 层还没有独立目录；`cboard.ioc` 与手写 DMA 未完全同步；SPI DMA 仍未实现 |
+| 成本 | 当前只用开发板既有外设 + 0.96 寸 OLED + 两根 USB-TTL，不额外增加总线收发器/桥片；U17 复用一个连接器 | 没有做正式 BOM/单价核算；`-Oz` + MicroLIB 与放弃 SPI DMA 是 MDK-Lite 32 KB 限制导致的设计约束；有正式 Keil 授权可以重新评估 |
 
 对应产品开发周期：
 

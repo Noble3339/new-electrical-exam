@@ -4,8 +4,9 @@
 > `project/*/Core` 手写胶水层、Keil 工程；CubeMX 生成的 HAL/CMSIS 源文件不逐行审。
 > 方法：逐文件阅读 + 分层依赖扫描 + 两个目标板全量重建 + host 单测 + 已有上板记录。
 >
-> 本报告记录的是 **2026-12-20 15:37** 自检时的状态。之后补了 SPI BSP（D-035）并整理了文档与 AI 使用记录（D-036 / D-037）；
-> 构建体积的最新数据（`-Oz`、32,560 B）和 SPI 相关取舍以 [testing.md](testing.md) 与 [decisions.md](decisions.md) 为准。
+> 本报告记录的是 **2026-12-20 15:37** 自检时的状态。之后补了 SPI BSP（D-035）、整理了文档与 AI 使用记录（D-036 / D-037），
+> 并按评审反馈做了错误返回与数据校验收口（D-038）；
+> 构建体积的最新数据（`-Oz` + MicroLIB、29,224 B）与 SPI 相关取舍以 [testing.md](testing.md) 与 [decisions.md](decisions.md) 为准。
 
 ## 一、检查结果（通过项）
 

@@ -20,16 +20,18 @@
 powershell -ExecutionPolicy Bypass -File .\build.ps1
 ```
 
-编译选项：`-std=c99 -Wall -Wextra -Werror -pedantic`。当前结果：**4 个测试套件、75 项断言全部通过**。
+编译选项：`-std=c99 -Wall -Wextra -Werror -pedantic`。当前结果：**6 个测试套件、112 项断言全部通过**。
 
 | 套件 | 断言数 | 覆盖内容 |
 |---|---|---|
-| `test_bsp_err` | 8 | `BSP_OK` 到 `BSP_ERR_NODEV` 全部字符串、未知值 `UNKNOWN` |
-| `test_bsp_log` | 23 | 未初始化/空 sink/非法 level/空 tag/空 fmt、格式 `[I][TAG] text`、级别过滤、`NONE`、长消息截断与 NUL 结尾、sink 错误传播、重新初始化 |
-| `test_mod_gm6020_proto` | 26 | 电压限幅 ±25000、大小端打包、标准/扩展 ID 判断、反馈 ID 0x205..0x20B、角度/转速/电流/温度拆包、负数、掩码、空指针 |
+| `test_bsp_err` | 9 | `BSP_OK` 到 `BSP_ERR_CHECK` 全部字符串、未知值 `UNKNOWN` |
+| `test_bsp_check` | 9 | CRC-16/CCITT-FALSE 标准向量 `0x29B1`、空输入、NULL / 长度参数、合法帧、数据损坏与 CRC 损坏返回 `BSP_ERR_CHECK` |
+| `test_bsp_log` | 28 | 未初始化/空 sink/非法 level/空 tag/空 fmt、格式 `[I][TAG] text`、级别过滤、`NONE`、长消息截断与 NUL 结尾、sink 错误传播、重新初始化、`set_level()` 返回错误 |
+| `test_mod_gm6020_proto` | 28 | 电压限幅、打包、反馈 ID、拆包、负数；角度 > 8191 与 DATA[7] != 0 返回 `BSP_ERR_CHECK`；空指针 |
+| `test_mod_gm6020` | 20 | 端口绑定、标准帧 / DLC / 角度 / 保留字节校验、拒绝帧计数、不相关 ID 忽略、快照读取、发送帧 ID 与参数检查 |
 | `test_mod_oled` | 18 | 初始化命令流、页/列窗口命令、`AB` 字形像素位置、清屏、flush 8 页、参数越界（page/col/NULL/端口） |
 
-> 单测不包含需要 HAL 的 `bsp_*_f4/f1.c` 驱动；驱动靠 L2 编译 + L3 上板验证。
+> 单测不包含需要 HAL 的 `bsp_*_f4/f1.c` 驱动；驱动靠 L2 编译 + L3 上板验证。`test_mod_gm6020` 用本地 `bsp_can_*` stub 注入帧，验证模块的校验与计数。
 
 ## 3. 构建验证（L2）
 
@@ -37,8 +39,8 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 
 | 工程 | 结果 | Code | RO-data | RW-data | ZI-data | 镜像 / 备注 |
 |---|---|---|---|---|---|---|
-| C 板 `project/cboard/MDK-ARM/cboard.uvprojx` | **0 Error / 0 Warning** | 30,490 B | 1,942 B | 128 B | 3,752 B | 32,560 B < 32,768 B（MDK-Lite 限制）；`-Oz` |
-| C8T6 `project/c8t6/MDK-ARM/c8t6.uvprojx` | **0 Error / 0 Warning** | 12,780 B | 868 B | 16 B | 1,928 B | 未受 SPI 变更影响 |
+| C 板 `project/cboard/MDK-ARM/cboard.uvprojx` | **0 Error / 0 Warning** | 27,660 B | 1,436 B | 128 B | 3,168 B | 29,224 B < 32,768 B（MDK-Lite 限制）；`-Oz` + MicroLIB（`useUlib=1`） |
+| C8T6 `project/c8t6/MDK-ARM/c8t6.uvprojx` | **0 Error / 0 Warning** | 12,804 B | 868 B | 16 B | 1,928 B | 最小移植工程；日志失败检查增加 24 B |
 
 构建历史中的体积变化（用于说明 32 KB 限制的取舍）：
 
@@ -47,9 +49,11 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 | Applications + UART DMA（SPI 前） | `-Os` | 29,932 B | 2026-12-20 15:37 自检时 |
 | 加 SPI（阻塞+中断+DMA 尝试） | `-Os` | 35,102 B | 超 32 KB，链接失败 |
 | 改 `-Oz`，仍保留 SPI DMA | `-Oz` | 33,940 B | 仍超 32 KB |
-| **去掉 SPI DMA（当前）** | `-Oz` | **32,560 B** | 只差 208 B；0 Error / 0 Warning |
+| 去掉 SPI DMA（D-035 时） | `-Oz` | 32,560 B | 只差 208 B；0 Error / 0 Warning |
+| 本次错误码 / 校验 / 返回值检查（标准 C 库） | `-Oz` | 33,304 B | 超 32 KB，链接失败 |
+| **改用 MicroLIB（当前）** | `-Oz` + MicroLIB | **29,224 B** | 剩余约 3,544 B；0 Error / 0 Warning |
 
-> `-Oz` 是满足 MDK-Lite 32 KB 的妥协；有正式授权时可换回 `-O2/-O3` 并重新评估 SPI DMA。
+> `-Oz` + MicroLIB 是满足 MDK-Lite 32 KB 的妥协；日志只使用整数 / 字符串格式（不使用浮点格式）。有正式授权时可换回 `-O2/-O3` 并重新评估 SPI DMA。
 
 ## 4. 上板验收记录（L3）
 
@@ -103,13 +107,13 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 - 现象：日志顺序为 `BOOT → CAN → GM6020 → I2C/OLED → UART → SPI → APP`（实际以 `app_init` 调用顺序为准）；tick 1 s、GM6020 200 ms、OLED 1 s、UART2 统计 1 s；OLED 与 UART2 DMA 回显仍正常；
 - 结论：**通过**（开发者确认）。
 
-### 4.8 SPI2 环回（2026-12-20 通过）
+### 4.8 SPI2 环回（旧版 2026-12-20 通过；新 CRC 帧待复核）
 
-- 构建：C 板 Keil **0 Error / 0 Warning**，镜像 32,560 B；
-- 演示：`app_task_spi` 每 1 s 交替跑阻塞 / 中断 8 字节图样，模式 0、1.3125 MHz（42 MHz ÷ 32）；
-- 期望日志（短接 U17 pin5 MOSI – pin7 MISO 后）：`[I][SPI] blocking loopback PASS (8 bytes)` 与 `[I][SPI] IT loopback PASS (8 bytes)` 交替；
-- 未短接时：`[W][SPI] ... loopback mismatch rx[0]=0x.. (short PB14-PB15)`，并每秒重试；
-- 结论：**通过**（开发者确认回环测试正常，阻塞 / 中断交替演示均正常；纯跳线回环，无需 SPI 从机）。未留存具体日志截图。
+- 旧版（8 字节图样）回环测试通过：开发者确认阻塞 / 中断交替演示正常；纯跳线回环，无需 SPI 从机。
+- 本次（D-038）演示改为 **8 字节数据 + 2 字节 CRC16**（共 10 字节），模式 0、1.3125 MHz（42 MHz ÷ 32）；
+  期望日志（短接 U17 pin5 MOSI – pin7 MISO 后）：`[I][SPI] blocking loopback PASS (CRC16 ok)` 与 `[I][SPI] IT loopback PASS (CRC16 ok)` 交替；
+  未短接时：`[W][SPI] ... loopback CHECK failed rx[0]=0x.. (short PB14-PB15)`，并每秒重试。
+- 验证状态：Keil 0/0（镜像 29,224 B）；host 单测通过；**新 CRC 帧尚未上板复核**。未留存具体日志截图。
 
 ### 4.9 代码自检（2026-12-20 15:37）
 
@@ -117,6 +121,15 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 - 结果：Interface/Modules/Applications 无 HAL 依赖；错误码/日志统一；无动态分配；DMA 缓冲静态；双板构建 0/0；host 测试全过；
 - 修复：UART 错误回调按方向通知、裸机调度逐任务采样 tick、`bsp_log` 拒绝负 level 并注明不可 ISR 重入；
 - 报告：[code-review-2026-12-20.md](code-review-2026-12-20.md)；本次 SPI 之后的更新见问题记录与 [decisions.md](decisions.md) D-035。
+
+### 4.10 错误返回与数据校验改动（2026-12-20，D-038）
+
+- 改动：`BSP_ERR_CHECK`；`bsp_check` CRC-16 通用校验；GM6020 帧 / 字段校验与拒绝计数；应用层日志返回值计数、
+  OLED / UART2 / SPI 返回值检查、`app_init` 错误码透传；CAN / I2C / SPI 的 deinit 与 re-init 返回值检查；SPI 回环改为 CRC16 帧。
+- 验证：C 板 Keil 0/0（镜像 29,224 B，MicroLIB）；C8T6 Keil 0/0（Code=12,804）；host 6 个套件、112 项断言全过。
+- 未验证：本轮没有上板；MicroLIB 下的日志输出、SPI 10 字节 CRC 帧、GM6020 结构校验后的正常反馈需开发者上板复核。
+- 数据校验失败路径已由 host 单测覆盖：CRC 不匹配、GM6020 角度越界、保留字节非 0、扩展帧 / 远程帧 / DLC 错误均返回
+  `BSP_ERR_CHECK` 或计入拒绝计数。
 
 ## 5. 问题记录与修复
 
@@ -126,16 +139,18 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 | 2 | C 板 UART1 3-pin 座子线未到位 | 连接器尺寸暂时无法接 | 临时把 TX 改到 PC6（PWM Pin-C5，TIM8_CH1）；线到位后恢复 PG14 | D-011/D-012；2026-12-19 恢复 |
 | 3 | CAN Normal 零反馈 | 初期怀疑代码，后用单板 tx0（LEC=3 ACK error 正常）、收发器 GPIO 环回、RX 空闲电平等排除板侧；接电机后 LEC=5/bus-off | 确认是电机/线束 CAN 接线问题，修复接线后链路通；具体错线未留档 | D-020~D-026；2026-12-19 20:47 验收 |
 | 4 | CAN 终端电阻误判 | C 板已自带 120 Ω；电机 SW4 未开时量到 120 Ω，被误认为缺终端 | 记录“板 120 Ω + 电机 SW4 ON ≈ 60 Ω”；**不要**再并电阻 | D-021/D-025 |
-| 5 | GM6020 反馈 0x204 被当成有效 | 临时解析范围写成 0x204..0x20B | 正式模块只接受 0x205..0x20B（ID 1..7） | D-027；host 26 项断言 |
+| 5 | GM6020 反馈 0x204 被当成有效 | 临时解析范围写成 0x204..0x20B | 正式模块只接受 0x205..0x20B（ID 1..7） | D-027；host 断言（现 28 项） |
 | 6 | UART DMA 后镜像超 32 KB（32,882 B） | MDK-Lite 32 KB 链接限制 | C 选项加 `-Os`，镜像 29,856 B；后为 SPI 改用 `-Oz` | D-031/D-035；第 3 节 |
 | 7 | 加 SPI（阻塞+中断+DMA）镜像超限 | 同上（-Os 35,102；-Oz 33,940） | **去掉 SPI DMA**，保留阻塞+中断；`-Oz` 后 32,560 B | D-035；第 3 节 |
 | 8 | UART 错误回调可能把另一方向误判完成 | HAL 错误回调在 READY 状态下会同时被调用 | 只通知 HAL 已置 READY 的方向；host 无驱动测试，靠代码审查 + 上板 | 自检修复；D-033 |
 | 9 | 长任务（OLED 写屏 ~25 ms）拖后后续任务 | 调度器每轮只在开头采样一次 tick | 每个任务前重新读 `bsp_tick_ms()` | 自检修复；D-033 |
 | 10 | `bsp_log` 负 level 被当成合法 | enum 比较问题；静态缓冲不可 ISR 重入 | 无符号比较拒绝负 level；头文件注明不可 ISR 重入；host 增加断言 | 自检修复；D-033 |
 | 11 | `cboard.ioc` 与手写配置不一致 | USART1 DMA 手写在 `usart.c`；SPI2 已进 ioc 但无 DMA | 记录为遗留；不要直接 CubeMX 重新生成 | code-review / D-035 |
-| 12 | C 板 SPI 只有阻塞+中断 | 32 KB 限制 | 考核要求 ≥2 种方式；UART 已有三种；SPI DMA 记为可选后续 | D-035 |
+| 12 | C 板 SPI 只有阻塞+中断 | D-035 时受 32 KB 限制 | 考核要求 ≥2 种方式；UART 已有三种；SPI DMA 记为可选后续（D-038 后空间已释放） | D-035、D-038 |
 | 13 | F1 只实现 tick + UART 阻塞 | 最小移植范围（考核要求 5） | 文档明确列出 F1 能力边界；不声称 F1 支持 CAN/I2C/SPI | porting.md 第 2 节 |
-| 14 | 日志 sink 失败在应用层被忽略 | 多数 `bsp_log_write` 调用以 `(void)` 丢弃返回值 | BSP 层返回错误不吞；应用层日志失败不影响控制；若需日志故障报警，应用层应检查返回值 | code-review / 限制清单 |
+| 14 | 日志 sink 失败在应用层被忽略 | 多数 `bsp_log_write` 调用以 `(void)` 丢弃返回值 | D-038：应用层 `APP_LOG` 检查返回值并累计到 `app_log_errors()`；C8T6 main 日志失败调用 `Error_Handler()`；日志失败不影响控制 | code-review / D-038 |
+| 15 | 新增错误码 / 校验 / 返回值检查后 C 板镜像 33,304 B 超限 | MDK-Lite 32 KB 链接限制；标准 C 库 printf 体积大 | C 板 Keil 改用 MicroLIB（`useUlib=1`），保留 `-Oz` → 29,224 B，0/0 | D-038；第 3 节 |
+| 16 | 评审：数据校验失败无专门错误码 / 校验链，部分 deinit 与日志返回值被忽略 | 只有 PARAM/STATE/TIMEOUT/BUSY/IO/NODEV；部分 HAL DeInit / Stop / Deactivate 与 `bsp_log_write` 返回值未检查 | 增加 `BSP_ERR_CHECK`；新增 `bsp_check` CRC-16；GM6020 帧 / 字段校验；SPI 回环 CRC16；应用层日志失败计数；反初始化返回值全部检查 | D-038；第 4.10 节；`test_bsp_check` / `test_mod_gm6020` |
 
 ## 6. 关键参数与数据的复现方式
 
@@ -152,7 +167,8 @@ powershell -ExecutionPolicy Bypass -File .\build.ps1
 
 ## 7. 未完成 / 后续验证
 
-- [ ] SPI DMA：若以后拿到不受 32 KB 限制的链接器，按 UART 的 `_dma` 接口补，并验证 DMA 缓冲生命周期；
+- [ ] 上板复核 D-038 改动：MicroLIB 日志输出、SPI 10 字节 CRC 帧、GM6020 结构校验后的正常反馈；
+- [ ] SPI DMA：本轮未实现；改用 MicroLIB 后已有约 3.5 KB 余量，可按 UART 的 `_dma` 接口补，并验证 DMA 缓冲生命周期；
 - [ ] CAN2 单独总线验收（驱动与工程已配置；本次只用 CAN1 完成 GM6020 验收）；
 - [ ] UART2 高速/大块 DMA 压测（当前是 1 字节回显演示，FIFO 64 B）；
 - [ ] I2C IT 模式上板验证（驱动/接口已实现，OLED 演示走阻塞）；

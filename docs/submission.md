@@ -61,7 +61,8 @@ Get-ChildItem -Recurse -File -Include *.md,*.txt,*.json,*.yml,*.yaml,*.c,*.h |
   - C 语言，BSP / Module / Application 分层；外设统一接口，业务代码不直接调用 HAL；
   - 封装 UART/USART、CAN、I2C、SPI；UART 支持阻塞 / 中断 / DMA，CAN 中断接收 + 邮箱等待发送，
     I2C 阻塞 / 中断，SPI 阻塞 / 中断；
-  - 统一 bsp_err_e 错误码与可替换 sink 日志；
+  - 统一 bsp_err_e 错误码（含数据校验失败 `BSP_ERR_CHECK`）与可替换 sink 日志；CRC-16 通用校验 +
+    GM6020 帧结构校验 + 应用层返回值检查；
   - 两个 STM32 目标：STM32F103C8T6（最小移植：UART + TIM4）与 STM32F407IGH6（C 板完整外设）；
   - GM6020（CAN 电压控制/反馈）与 SSD1306 OLED 模块封装；
   - 开发文档在 docs/（架构图、目录、接口、移植、参数、测试数据与问题记录）；
@@ -75,7 +76,7 @@ Get-ChildItem -Recurse -File -Include *.md,*.txt,*.json,*.yml,*.yaml,*.c,*.h |
 
 | 项 | 影响 | 建议 |
 |---|---|---|
-| SPI DMA 未实现 | 考核只要求每外设 ≥2 种方式；UART 已有三种 | 在文档中说明受 MDK-Lite 32 KB 限制；有授权后可补 |
+| SPI DMA 未实现 | 考核只要求每外设 ≥2 种方式；UART 已有三种 | 文档说明本轮未扩展；C 板改用 MicroLIB 后已有约 3.5 KB 余量，后续可补 |
 | `cboard.ioc` 与手写 DMA 不完全同步 | 重新生成工程会丢配置 | 已在文档提醒“不要直接重新生成”；如要彻底解决需把 DMA 补进 ioc |
 | 未开始任务 02 | 题目允许只做任务 01 | Issue 中明确写“仅任务 01” |
 
