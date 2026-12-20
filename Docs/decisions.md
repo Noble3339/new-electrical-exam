@@ -438,6 +438,40 @@
 - 下次开始：C 板 I2C BSP（Interface → F4 Driver → OLED 演示）；I2C 引脚 / CubeMX 配置待查。
 - 本次只定范围；今天到此为止（21:12）。
 
+## D-029 I2C BSP + OLED 演示（2026-12-20，按 D-028 范围）
+
+- 范围（D-028）：从机 OLED；深度能调；目的服务 BSP。
+- 硬件（C 板原理图 V1.0）：
+  - 用户 I2C = 硬件 **I2C2**，**PF0 = SDA / PF1 = SCL**（经 R76 / R75 12 Ω 到 8-pin 用户接口 U17 的 pin8 / pin6）。
+  - U17（JCX09-A-2-4，2×4 牛角）：**pin2 = GND、pin4 = VCC_3V3、pin6 = I2C2_SCL、pin8 = I2C2_SDA**；
+    pin1 / 3 / 5 / 7 是 SPI2（CS / CLK / MOSI / MISO），别接错。
+  - 板载 I2C2 上拉 R126 / R127 2.2 kΩ 到 **3.3 V**（R209 0 Ω 已贴、R210 去 5 V 为 NC）→ 3.3 V OLED 可直接接。
+- 接口（`BSP/Interface/bsp_i2c.h`）：
+  - 端口 `bsp_i2c_port_e`：`BSP_I2C_1` 是逻辑口 → C 板 `hi2c2`（换板只改 Driver / Port，接口不动）。
+  - `bsp_i2c_cfg_t{ speed_hz }`（100 k / 400 k）；`bsp_i2c_init / deinit`；
+    阻塞：`bsp_i2c_write / read`（裸字节）、`bsp_i2c_mem_write / read`（寄存器，1 / 2 字节地址）；
+    中断：`bsp_i2c_mem_write_it / mem_read_it(..., cb)`；`bsp_i2c_scan`。
+  - 错误码新增 `BSP_ERR_NODEV`（地址无 ACK）；`bsp_err_str` 返回 `"NODEV"`。
+- 驱动（`BSP/Driver/stm32f4xx/bsp_i2c_f4.c`）：`BSP_I2C_1 → hi2c2`，HAL 只出现在 Driver；
+  `HAL_I2C_MemTxCpltCallback / MemRxCpltCallback / ErrorCallback` 转成 `cb(port, bsp_err_e)`；
+  IT 期间重复发起返回 `BSP_ERR_BUSY`。
+- 工程：新增 `i2c.c / i2c.h`（`MX_I2C2_Init` + `HAL_I2C_MspInit`：PF0 / PF1 AF4_OD、GPIOF / I2C2 时钟、
+  NVIC I2C2_EV / ER = 5）；`stm32f4xx_it.c` 加 `I2C2_EV / ER_IRQHandler`；
+  `stm32f4xx_hal_conf.h` 打开 `HAL_I2C_MODULE_ENABLED`；Keil 加 `i2c.c`、`stm32f4xx_hal_i2c.c`、
+  `bsp_i2c_f4.c`、`mod_oled.c`；`cboard.ioc` 加 I2C2（400 kHz）+ PF0 / PF1 + NVIC。
+- OLED 模块（`Modules/mod_oled.*`）：SSD1306 兼容 128×64；I2C 地址 0x3C / 0x3D（main 扫描后选择）；
+  页寻址（不发 0x20 命令）；5×7 字体（0x20..0x7E）；1024 B framebuffer；
+  `init / clear / draw_text(page, col, text) / flush`。
+  - 若 1.3 寸 SH1106 画面左移 2 列，需 `MOD_OLED_COL_OFFSET=2`（未验证）。
+- main 演示：启动 → I2C 400 kHz → 扫描并打印地址 → OLED init；屏幕显示
+  `RM2027 OLED OK / C board I2C2 / 400kHz PF0/PF1 / t=秒数`，每秒刷新；CAN 反馈仍 200 ms 打印。
+- 验证：主机单测 `test_mod_oled`（初始化命令流、页窗命令、A/B 字形位置、清屏、参数检查）全过；
+  `test_bsp_err` 加 NODEV。Keil ARMCLANG V6.24 全量重建 **0 Error / 0 Warning**
+  （Code=26634，RO=1746，RW=16，ZI=3272）。
+- 保留开发者昨晚的 6020 转速测试参数（2000 mV / 3000 ms / 1 次，`MOTOR_TEST_ENABLE` 仍 0）。
+- 待开发者：确认 OLED 型号 / 地址；按 U17 pin6 / 8 / 4 / 2 接线；烧录后看串口 `[I][I2C]` 扫描与
+  `[I][OLED]` 日志、屏幕文字是否变化；回传结果。
+
 ## 待定（按顺序）
 
 - **FreeRTOS（暂缓）**：2026-12-19 学长建议先不用 RTOS，先完成裸机版；尝试的 F1/F2 保留在分支
