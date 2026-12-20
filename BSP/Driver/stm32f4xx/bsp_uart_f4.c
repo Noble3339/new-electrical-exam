@@ -255,6 +255,19 @@ void HAL_UART_RxCpltCallback(UART_HandleTypeDef *huart)
 
 void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
 {
-    tx_done(huart, BSP_ERR_IO);
-    rx_done(huart, BSP_ERR_IO);
+    int p = port_of(huart);
+
+    if (p < 0) { return; }
+
+    /*
+     * HAL sets RxState / gState back to READY when the aborted direction is
+     * finished. Only notify the direction that actually ended; an RX error
+     * must not mark an in-flight TX as completed.
+     */
+    if (s_rx_busy[p] != 0u && huart->RxState == HAL_UART_STATE_READY) {
+        rx_done(huart, BSP_ERR_IO);
+    }
+    if (s_tx_busy[p] != 0u && huart->gState == HAL_UART_STATE_READY) {
+        tx_done(huart, BSP_ERR_IO);
+    }
 }

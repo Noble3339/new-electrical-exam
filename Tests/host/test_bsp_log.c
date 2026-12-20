@@ -78,6 +78,8 @@ int main(void)
           "NULL fmt rejected");
     CHECK(bsp_log_write((bsp_log_level_e)99, "TEST", "x") == BSP_ERR_PARAM,
           "invalid message level rejected");
+    CHECK(bsp_log_write((bsp_log_level_e)-1, "TEST", "x") == BSP_ERR_PARAM,
+          "negative message level rejected");
     CHECK(bsp_log_write(BSP_LOG_NONE, "TEST", "x") == BSP_ERR_PARAM,
           "NONE is not a message level");
 

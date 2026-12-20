@@ -50,7 +50,7 @@ bsp_err_e bsp_log_write(bsp_log_level_e level, const char *tag,
     if (s_sink == 0) {
         return BSP_ERR_STATE;
     }
-    if (level > BSP_LOG_DEBUG || tag == 0 || fmt == 0) {
+    if ((unsigned)level > (unsigned)BSP_LOG_DEBUG || tag == 0 || fmt == 0) {
         return BSP_ERR_PARAM;
     }
     if (s_level == BSP_LOG_NONE || level > s_level) {

@@ -436,10 +436,12 @@ bsp_err_e app_init(void)
 
 void app_loop(void)
 {
-    uint32_t now_ms = bsp_tick_ms();
-    uint8_t  i;
+    uint8_t i;
 
+    /* One pass of the bare-metal scheduler; not preemptive. */
     for (i = 0u; i < APP_TASK_COUNT; i++) {
+        uint32_t now_ms = bsp_tick_ms();
+
         if ((now_ms - s_tasks[i].last_ms) >= s_tasks[i].period_ms) {
             s_tasks[i].last_ms = now_ms;
             s_tasks[i].run();

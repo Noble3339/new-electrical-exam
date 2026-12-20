@@ -10,6 +10,9 @@ extern "C" {
 
 #define BSP_LOG_BUF_SIZE 128u
 
+/* bsp_log_write() formats into one static buffer: do not call it from an ISR
+ * while the main context is logging. */
+
 typedef enum {
     BSP_LOG_ERROR = 0,
     BSP_LOG_WARN  = 1,
