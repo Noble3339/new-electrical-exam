@@ -546,11 +546,29 @@
   ZI-data=3640；镜像 29908 B < 32768 B）；PC host tests 全过。
 - 待开发者：上板确认日志顺序（BOOT → CAN → OLED → UART → APP）、tick 1 s、GM6020 反馈 200 ms、
   OLED 每秒刷新、UART2 DMA 回显仍正常；回传结果。
-- 下一步：Applications 上板验收 → 测试 / 文档 / 视频；FreeRTOS 任务划分仍暂缓（等学长确认）。
+- 上板验收通过（开发者，2026-12-20 15:28）：日志顺序、各任务周期、OLED 刷新、UART2 DMA 回显均正常。
+- 下一步：代码自检 / 测试 / 文档 / 视频；FreeRTOS 任务划分仍暂缓（等学长确认）。
+
+## D-033 代码自检与微调（2026-12-20）
+
+- 开发者：Applications 主循环通过后，暂停后续功能，对全部手写代码做一次自检。
+- 范围：`BSP/Interface`、`BSP/Driver/stm32f1xx|stm32f4xx`、`Modules`、`Applications`、`Tests/host`、
+  `project/*/Core` 手写胶水层、Keil 工程；CubeMX 生成的 HAL/CMSIS 不逐行审。
+- 方法：逐文件阅读 + 分层/依赖扫描 + 双板 Keil 全量重建 + host 单测 + 已有上板记录。
+- 结论：`BSP/Interface`、`Modules`、`Applications` 无 HAL 泄漏；接口统一返回 `bsp_err_e`；
+  无动态内存；DMA 缓冲生命周期明确；双板 0/0；host tests 全过。
+- 本轮修复：
+  - `bsp_uart_f4.c` 错误回调只通知 HAL 已置 READY 的方向，避免 RX 错误误判 TX 完成；
+  - 裸机调度逐任务采样 tick，长任务不再整体后移后续任务；
+  - `bsp_log` 拒绝负 level（无符号比较）并注明静态缓冲不可 ISR 重入。
+- 命名规范确认：BSP `bsp_*`（Driver `bsp_*_f1/f4.c`）、Modules `mod_*`、Applications `app_*`、测试 `test_*`。
+- 详细报告：`Docs/code-review-2026-12-20.md`。
+- 遗留（详见报告）：Port 层未独立成目录、`cboard.ioc` 的 DMA 未同步、F1 仅最小移植、UART1 日志仍阻塞、
+  `-Os` 妥协、FreeRTOS 暂缓、开发文档/视频未成稿、无 HIL 自动化。
+
 
 ## 待定（按顺序）
 
 - **FreeRTOS（暂缓）**：2026-12-19 学长建议先不用 RTOS，先完成裸机版；尝试的 F1/F2 保留在分支
   `experiment/freertos-f1-f2`（未并入 main）。后续是否继续待学长/开发者确认。
-- 目录名、文件前缀、命名规范。
 - 测试计划与各阶段验收。

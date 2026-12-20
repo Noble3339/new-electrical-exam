@@ -1,6 +1,6 @@
 # RM 2027 电控考核 · 任务 01 Frameworks（重写版）
 
-> 开始：2026-12-18 ｜ 状态：起步
+> 开始：2026-12-18 ｜ 状态：裸机框架完成（CAN / I2C / UART 三种方式 + Applications 主循环）
 > 目标：只打任务 01（Frameworks），打到优秀。
 > 提交四件套：Git 仓库（完整 commit 记录）+ 开发文档 + 演示视频 + AI Session 记录。
 
@@ -18,7 +18,7 @@
 
 另开一条 **大疆 C 板学习支线**（见 `rm-2027\学习笔记\02-大疆C板学习.md`），并行熟悉板子与为调靶车做准备。
 
-## 当前进度（2026-12-18）
+## 当前进度（更新至 2026-12-20）
 
 - C8T6 CubeMX 工程：`project/c8t6`（HSE 8MHz → 72MHz；USART1 PA9/PA10 115200；TIM4 1ms + NVIC）
 - `bsp_err`、`bsp_log` 已用 PC 单测；`bsp_tick` / `bsp_uart` / `bsp_log` 的 F1 接入工程，Keil 编译 **0 Error / 0 Warning**
@@ -46,8 +46,10 @@
   32 KB 限制内；**UART2 DMA 上板通过（2026-12-20）**（D-030 / D-031）
 - **2026-12-20 Applications**：新增 `Applications/app_main.c/h`；`main.c` 只留 CubeMX 初始化 +
   `app_init()` / `app_loop()`；表驱动裸机调度（tick 1 s、GM6020 反馈 200 ms、OLED 1 s、UART2 统计 1 s、
-  6020 小电压测试可选 10 ms）；Keil 0/0（镜像 29908 B）（D-032）
-- **下一步（裸机）**：Applications 主循环上板验收 → 测试 / 文档 / 视频
+  6020 小电压测试可选 10 ms）；**Applications 主循环上板通过（2026-12-20）**（D-032）
+- **2026-12-20 代码自检**：分层 / 并发 / 资源 / 双板构建 / host 单测全审；修复 UART 错误回调、
+  调度器逐任务采样、日志 level 校验；C 板镜像 29932 B、C8T6 12.8 KB，双板 Keil 0/0（D-033）
+- **下一步**：开发文档 / 测试报告 / 演示视频（见 `Docs/code-review-2026-12-20.md` 遗留项）
 
 ## 六层架构（2026-12-18 定）
 
@@ -57,9 +59,25 @@ Applications  →  Modules  →  BSP-Interface  →  BSP-Driver  →  Port  → 
 
 依赖只许向下。换芯片时希望只改 Driver / Port，接口以上不动。
 
+> 本仓库中 Port 适配由 `BSP/Driver/stm32f4xx|stm32f1xx/` 内的逻辑口→句柄映射（`handle_of`）与
+> CubeMX MSP 的引脚 / 时钟配置承担；换板时改这些映射，接口及以上不动。
+
+## 目录结构
+
+```
+Applications/   业务：初始化顺序、裸机任务表
+Modules/        设备模块：GM6020、OLED
+BSP/Interface/  硬件无关接口（无 HAL）
+BSP/Driver/     stm32f1xx / stm32f4xx 驱动
+project/        CubeMX 工程（c8t6 / cboard）
+Tests/host/     PC 端单测
+Docs/           决策记录、代码自检、AI Session 记录
+```
+
 ## 文档
 
 - [Docs/decisions.md](Docs/decisions.md)：架构与推进决策记录（ADR）
+- [Docs/code-review-2026-12-20.md](Docs/code-review-2026-12-20.md)：代码自检报告（通过项 / 修复 / 遗留）
 - `Docs/ai-sessions/`：与 AI Agent 的会话记录（考核提交物之一）
 
 ## 验证
