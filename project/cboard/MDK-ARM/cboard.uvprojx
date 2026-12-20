@@ -340,7 +340,7 @@
               <MiscControls>-Os</MiscControls>
               <Define>USE_HAL_DRIVER,STM32F407xx</Define>
               <Undefine></Undefine>
-              <IncludePath>../Core/Inc;../Drivers/STM32F4xx_HAL_Driver/Inc;../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy;../Drivers/CMSIS/Device/ST/STM32F4xx/Include;../Drivers/CMSIS/Include;../../../BSP/Interface;../../../BSP/Driver/stm32f4xx;../../../Modules</IncludePath>
+              <IncludePath>../Core/Inc;../Drivers/STM32F4xx_HAL_Driver/Inc;../Drivers/STM32F4xx_HAL_Driver/Inc/Legacy;../Drivers/CMSIS/Device/ST/STM32F4xx/Include;../Drivers/CMSIS/Include;../../../BSP/Interface;../../../BSP/Driver/stm32f4xx;../../../Modules;../../../Applications</IncludePath>
             </VariousControls>
           </Cads>
           <Aads>
@@ -593,6 +593,16 @@
               <FileName>mod_oled.c</FileName>
               <FileType>1</FileType>
               <FilePath>../../../Modules/mod_oled.c</FilePath>
+            </File>
+          </Files>
+        </Group>
+        <Group>
+          <GroupName>Framework/Applications</GroupName>
+          <Files>
+            <File>
+              <FileName>app_main.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../../../Applications/app_main.c</FilePath>
             </File>
           </Files>
         </Group>
