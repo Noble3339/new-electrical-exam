@@ -26,6 +26,7 @@ typedef bsp_err_e (*bsp_log_sink_t)(const char *data, uint16_t len);
 
 bsp_err_e bsp_log_init(bsp_log_sink_t sink, bsp_log_level_e level);
 bsp_err_e bsp_log_set_level(bsp_log_level_e level);
+/* Output is truncated to BSP_LOG_BUF_SIZE; truncation is not an error. */
 bsp_err_e bsp_log_write(bsp_log_level_e level, const char *tag,
                         const char *fmt, ...);
 

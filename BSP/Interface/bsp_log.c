@@ -59,9 +59,18 @@ bsp_err_e bsp_log_write(bsp_log_level_e level, const char *tag,
         return BSP_OK;
     }
 
+    s_buf[0] = '\0';
     n = snprintf(s_buf, sizeof(s_buf), "[%c][%s] ", level_char(level), tag);
     if (n < 0) {
-        return BSP_ERR_IO;
+        /*
+         * Older MSVCRT / MinGW C libraries return -1 when the prefix is
+         * truncated. Keep the characters that were written.
+         */
+        s_buf[sizeof(s_buf) - 1u] = '\0';
+        if (s_buf[0] == '\0') {
+            return BSP_ERR_IO;
+        }
+        return s_sink(s_buf, (uint16_t)strlen(s_buf));
     }
     if ((size_t)n >= sizeof(s_buf)) {
         s_buf[sizeof(s_buf) - 1u] = '\0';
@@ -69,11 +78,23 @@ bsp_err_e bsp_log_write(bsp_log_level_e level, const char *tag,
     }
 
     used = (size_t)n;
+    s_buf[used] = '\0';
+    s_buf[sizeof(s_buf) - 1u] = '\0';
     va_start(ap, fmt);
     n = vsnprintf(s_buf + used, sizeof(s_buf) - used, fmt, ap);
     va_end(ap);
+    s_buf[sizeof(s_buf) - 1u] = '\0';
     if (n < 0) {
-        return BSP_ERR_IO;
+        /*
+         * Older MSVCRT / MinGW vsnprintf returns -1 on truncation. A real
+         * truncation fills the remaining buffer; an empty or partial buffer
+         * with room left is treated as a formatting error.
+         */
+        size_t capacity = sizeof(s_buf) - used;
+
+        if (strlen(s_buf + used) + 1u != capacity) {
+            return BSP_ERR_IO;
+        }
     }
 
     used = strlen(s_buf);

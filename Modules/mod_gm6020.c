@@ -96,12 +96,13 @@ bsp_err_e mod_gm6020_get_feedback(uint8_t id, gm6020_fb_t *out)
     if (out == 0 || id < 1u || id > MOD_GM6020_NUM) { return BSP_ERR_PARAM; }
     if (s_frames[id - 1u] == 0u)                     { return BSP_ERR_STATE; }
 
-    do {
+    for (;;) {
         s1 = s_seq[id - 1u];
-        if ((s1 & 1u) != 0u) { continue; }
+        if ((s1 & 1u) != 0u) { continue; }   /* writer updating; retry */
         *out = s_fb[id - 1u];
         s2 = s_seq[id - 1u];
-    } while (s1 != s2);
+        if (s1 == s2) { break; }
+    }
 
     return BSP_OK;
 }
