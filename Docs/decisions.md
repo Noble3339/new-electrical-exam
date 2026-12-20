@@ -586,6 +586,25 @@
   补齐架构图 / 目录说明 / 接口说明 / 移植步骤 / 测试报告；导出完整 AI Session 并脱敏；
   建 GitHub 远程并按 Issue 模板提交。
 
+## D-035 SPI BSP（2026-12-20）
+
+- 目的：补修订版任务 01 新增的 **SPI** 总线封装；先把 C 板用户 SPI 做通，再进文档。
+- 硬件：C 板用户 SPI = **SPI2**；U17 8-pin：pin1 = CS、pin3 = SCK、pin5 = MOSI、pin7 = MISO
+  （pin2 = GND、pin4 = 3V3、pin6 = SCL、pin8 = SDA 与 I2C OLED 共用）；MCU 侧
+  **PB12 = CS（软件 GPIO）、PB13 = SCK、PB14 = MISO、PB15 = MOSI**；SPI2 在 APB1，PCLK1 = 42 MHz。
+- 接口 `BSP/Interface/bsp_spi.h`：`BSP_SPI_1`；`init / deinit / select / deselect /
+  transfer / transfer_it`；8-bit 全双工、模式 0–3、MSB/LSB；`clock_hz` 取「不超过请求值的
+  最大可用 SCLK」；**传输函数不自动控制 CS**，由调用方 `select` / `deselect`，便于多段事务。
+- 方式：**阻塞 + 中断**（满足修订版「每外设 ≥2 种方式」）；UART 为阻塞 / 中断 / DMA 三种。
+  **SPI DMA 暂不实现**：C 板加 SPI（阻塞 + 中断 + DMA）后镜像 33940 B（`-Oz`）超 MDK-Lite
+  32 KB；去掉 DMA 后 32560 B 才通过。若以后拿掉 32 KB 限制再加。
+- 工程：`spi.c/h`（MX_SPI2_Init + MSP，CS 推挽输出上电高）、`HAL_SPI_MODULE_ENABLED`、
+  `SPI2_IRQHandler`、Keil 工程文件、`cboard.ioc` 同步 SPI2（不含 DMA）。
+- 构建：C 板 Keil 0/0（Code=30490，RO=1942，RW=128，ZI=3752；镜像 32560 B）；C8T6 Keil 0/0
+  （Code=12780，未动）；host tests 全过；C 选项由 `-Os` 改为 `-Oz`。
+- 演示：`app_task_spi` 每 1 s 交替阻塞 / 中断回环，短接 PB14–PB15 后从 WARN mismatch 变 PASS。
+- 待开发者上板验收（见 Session 2026-12-20 最后一条）；验收后再做目录整理与文档成稿。
+
 
 ## 待定（按顺序）
 

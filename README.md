@@ -1,6 +1,6 @@
 # RM 2027 电控考核 · 任务 01 Frameworks（重写版）
 
-> 开始：2026-12-18 ｜ 状态：裸机框架完成（UART / I2C / CAN + Applications）；修订版新增 SPI 待补
+> 开始：2026-12-18 ｜ 状态：裸机框架完成（UART / I2C / CAN / SPI + Applications）
 > 目标：只打任务 01（Frameworks），打到优秀。
 > 提交（修订版 2026-12-20）：GitHub 仓库（完整 commit 记录）+ `docs/` 开发文档（架构图 / 目录说明 /
 > 接口说明 / 移植步骤）+ `ai-sessions/` 对话记录；在考核仓库 Issue 模板中提交（**无视频要求**）。
@@ -52,7 +52,10 @@
   调度器逐任务采样、日志 level 校验；C 板镜像 29932 B、C8T6 12.8 KB，双板 Keil 0/0（D-033）
 - **2026-12-20 修订版考核题**：任务 01 新增 **SPI**；工程要求 4 项（**FreeRTOS 不再要求**）；
   提交改为 **GitHub Issue**（`docs/` + `ai-sessions/`，**无视频 / 无邮箱**）；任务 02 改为 BMI088；SPI 待做（D-034）。
-- **下一步（修订版）**：补 **SPI BSP**（原要求 1 新增）→ `Docs/` 改 `docs/`、Session 放 `ai-sessions/`
+- **2026-12-20 SPI**：新增 `bsp_spi`（C 板用户 SPI2：PB12=CS、PB13=SCK、PB14=MISO、PB15=MOSI），
+  支持**阻塞 + 中断**；`Applications` 加 8 字节回环演示（短接 PB14–PB15）；由于 MDK-Lite 32 KB 限制，
+  SPI DMA 暂不实现；镜像 32560 B（`-Oz`），C 板 Keil 0/0（D-035）
+- **下一步（修订版）**：上板验收 SPI → `Docs/` 改 `docs/`、Session 放 `ai-sessions/`
   → 架构图 / 目录说明 / 接口说明 / 移植步骤 / 测试报告 → 推 GitHub 并按考核仓库 Issue 模板提交
 
 ## 六层架构（2026-12-18 定）
