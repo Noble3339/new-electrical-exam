@@ -420,6 +420,11 @@
               <FilePath>../Core/Src/can.c</FilePath>
             </File>
             <File>
+              <FileName>i2c.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../Core/Src/i2c.c</FilePath>
+            </File>
+            <File>
               <FileName>stm32f4xx_it.c</FileName>
               <FileType>1</FileType>
               <FilePath>../Core/Src/stm32f4xx_it.c</FilePath>
@@ -519,6 +524,11 @@
               <FileType>1</FileType>
               <FilePath>../Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_can.c</FilePath>
             </File>
+            <File>
+              <FileName>stm32f4xx_hal_i2c.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../Drivers/STM32F4xx_HAL_Driver/Src/stm32f4xx_hal_i2c.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
@@ -559,6 +569,11 @@
               <FileType>1</FileType>
               <FilePath>../../../BSP/Driver/stm32f4xx/bsp_can_f4.c</FilePath>
             </File>
+            <File>
+              <FileName>bsp_i2c_f4.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../../../BSP/Driver/stm32f4xx/bsp_i2c_f4.c</FilePath>
+            </File>
           </Files>
         </Group>
         <Group>
@@ -573,6 +588,11 @@
               <FileName>mod_gm6020_proto.c</FileName>
               <FileType>1</FileType>
               <FilePath>../../../Modules/mod_gm6020_proto.c</FilePath>
+            </File>
+            <File>
+              <FileName>mod_oled.c</FileName>
+              <FileType>1</FileType>
+              <FilePath>../../../Modules/mod_oled.c</FilePath>
             </File>
           </Files>
         </Group>

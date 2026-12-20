@@ -19,6 +19,7 @@
 /* Includes ------------------------------------------------------------------*/
 #include "main.h"
 #include "can.h"
+#include "i2c.h"
 #include "tim.h"
 #include "usart.h"
 #include "gpio.h"
@@ -26,10 +27,12 @@
 /* Private includes ----------------------------------------------------------*/
 /* USER CODE BEGIN Includes */
 #include "bsp_can.h"
+#include "bsp_i2c.h"
 #include "bsp_log.h"
 #include "bsp_tick.h"
 #include "bsp_uart.h"
 #include "mod_gm6020.h"
+#include "mod_oled.h"
 /* USER CODE END Includes */
 
 /* Private typedef -----------------------------------------------------------*/
@@ -73,11 +76,11 @@ void SystemClock_Config(void);
 
 #if MOTOR_TEST_ENABLE
 #define MOTOR_TEST_ID         1u
-#define MOTOR_TEST_VOLTAGE    1000   /* millivolts: about 1 V */
-#define MOTOR_TEST_PULSE_MS   300u
+#define MOTOR_TEST_VOLTAGE    2000   /* millivolts: about 1 V */
+#define MOTOR_TEST_PULSE_MS   3000u
 #define MOTOR_TEST_REST_MS    2000u
 #define MOTOR_TEST_SETTLE_MS  1000u
-#define MOTOR_TEST_PULSES     3u
+#define MOTOR_TEST_PULSES     1u
 #define MOTOR_TEST_PERIOD_MS  10u
 
 #if (MOTOR_TEST_ID < 1u) || (MOTOR_TEST_ID > MOD_GM6020_NUM)
@@ -190,6 +193,74 @@ static void motor_test_service(void)
     }
 }
 #endif /* MOTOR_TEST_ENABLE */
+
+/* OLED demo on the C board user I2C port: BSP_I2C_1 -> I2C2 (PF0=SDA, PF1=SCL). */
+static uint8_t s_oled_ready;
+
+static void oled_demo_update(uint32_t seconds)
+{
+    char     text[8];
+    uint8_t  i = (uint8_t)sizeof(text);
+    uint32_t n = seconds;
+
+    (void)mod_oled_clear();
+    (void)mod_oled_draw_text(0u, 0u, "RM2027  OLED OK");
+    (void)mod_oled_draw_text(2u, 0u, "C board  I2C2");
+    (void)mod_oled_draw_text(4u, 0u, "400kHz  PF0/PF1");
+
+    text[--i] = '\0';
+    do {
+        text[--i] = (char)('0' + (n % 10u));
+        n /= 10u;
+    } while (n != 0u && i > 0u);
+
+    (void)mod_oled_draw_text(6u, 0u, "t=");
+    (void)mod_oled_draw_text(6u, 18u, &text[i]);
+    (void)mod_oled_flush();
+}
+
+static void oled_demo_init(void)
+{
+    const bsp_i2c_cfg_t cfg = { 400000u };
+    uint8_t addrs[8];
+    uint8_t found = 0u;
+    uint8_t i;
+    uint8_t addr = 0u;
+
+    if (bsp_i2c_init(BSP_I2C_1, &cfg) != BSP_OK) {
+        (void)bsp_log_write(BSP_LOG_ERROR, "I2C", "BSP_I2C_1 init failed");
+        return;
+    }
+    (void)bsp_log_write(BSP_LOG_INFO, "I2C", "BSP_I2C_1 ready 400kHz (PF1=SCL PF0=SDA)");
+
+    if (bsp_i2c_scan(BSP_I2C_1, addrs, (uint8_t)sizeof(addrs), &found, 2u) != BSP_OK) {
+        (void)bsp_log_write(BSP_LOG_ERROR, "I2C", "scan failed");
+        return;
+    }
+    if (found == 0u) {
+        (void)bsp_log_write(BSP_LOG_WARN, "I2C", "scan: no device (check OLED wiring)");
+        return;
+    }
+    for (i = 0u; i < found; i++) {
+        (void)bsp_log_write(BSP_LOG_INFO, "I2C", "found 0x%02X", (unsigned)addrs[i]);
+        if (addrs[i] == 0x3Cu) {
+            addr = 0x3Cu;
+        } else if (addrs[i] == 0x3Du && addr == 0u) {
+            addr = 0x3Du;
+        }
+    }
+    if (addr == 0u) {
+        (void)bsp_log_write(BSP_LOG_WARN, "OLED", "no 0x3C/0x3D device");
+        return;
+    }
+    if (mod_oled_init(BSP_I2C_1, addr) != BSP_OK) {
+        (void)bsp_log_write(BSP_LOG_ERROR, "OLED", "init failed");
+        return;
+    }
+    s_oled_ready = 1u;
+    (void)bsp_log_write(BSP_LOG_INFO, "OLED", "SSD1306 128x64 at 0x%02X", (unsigned)addr);
+    oled_demo_update(0u);
+}
 /* USER CODE END 0 */
 
 /**
@@ -225,6 +296,7 @@ int main(void)
   MX_TIM6_Init();
   MX_CAN1_Init();
   MX_CAN2_Init();
+  MX_I2C2_Init();
   /* USER CODE BEGIN 2 */
   {
     const bsp_uart_cfg_t uart_cfg = { 115200u };
@@ -247,6 +319,8 @@ int main(void)
       (void)bsp_log_write(BSP_LOG_INFO, "CAN", "CAN1 ready 1Mbps");
       (void)bsp_log_write(BSP_LOG_INFO, "GM6020", "waiting feedback 0x205..0x20B");
     }
+
+    oled_demo_init();
   }
   /* USER CODE END 2 */
 
@@ -288,6 +362,17 @@ int main(void)
                                 (unsigned long)mod_gm6020_frames(id));
           }
         }
+      }
+    }
+    if (s_oled_ready != 0u) {
+      static uint32_t last_oled_ms;
+      static uint32_t oled_seconds;
+      uint32_t now_ms = bsp_tick_ms();
+
+      if ((now_ms - last_oled_ms) >= 1000u) {
+        last_oled_ms = now_ms;
+        oled_seconds++;
+        oled_demo_update(oled_seconds);
       }
     }
 #if MOTOR_TEST_ENABLE
